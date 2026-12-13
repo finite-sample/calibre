@@ -986,3 +986,24 @@ def test_binary_logit_preserves_light_group_with_one_heavy_observation(reverse):
     )
     pred = expit(intercept + design @ coef)
     np.testing.assert_allclose(pred[::2], expected, atol=1e-6)
+
+
+def test_splitting_heavy_observation_preserves_fixed_logit_fit():
+    """Duplicating a row with half its weight preserves the entire objective."""
+    from calibre import SplineCalibrator
+
+    rng = np.random.default_rng(0)
+    x = rng.random(200)
+    y = (rng.random(x.size) < x).astype(float)
+    w = np.ones_like(x)
+    w[0] = 1e8
+    grid = np.linspace(0, 1, 101)
+
+    def predict(x, y, w):
+        model = SplineCalibrator(n_knots=5, alpha=0.01, knots="uniform")
+        return model.fit(x, y, sample_weight=w).transform(grid)
+
+    single = predict(x, y, w)
+    w[0] /= 2
+    split = predict(np.r_[x, x[0]], np.r_[y, y[0]], np.r_[w, w[0]])
+    np.testing.assert_allclose(single, split, atol=1e-6)

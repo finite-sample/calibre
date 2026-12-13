@@ -287,6 +287,10 @@ class SplineCalibrator(BaseCalibrator):
         basis = monotone_spline_basis(
             n_knots=n_knots, degree=self.degree, knots=self.knots
         ).fit(X_fit, sample_weight=fit_weight)
+        # With the basis fixed, equal scores have identical design rows.
+        # Pool their mass so splitting a dominant row cannot hide its leverage.
+        if fit_weight is not None and np.unique(X_fit).size < X_fit.size:
+            X_fit, y_fit, fit_weight = aggregate_ties(X_fit, y_fit, fit_weight)
         intercept, coef = fit_monotone_spline(
             basis.design(X_fit),
             y_fit,

@@ -1048,7 +1048,7 @@ def fit_monotone_spline(
         jac=True,
         method="L-BFGS-B",
         bounds=[(None, None)] + [(0.0, None)] * p,
-        options={"maxiter": 5000, "ftol": 1e-12, "gtol": 1e-10},
+        options={"maxiter": 5000, "maxls": 50, "ftol": 1e-12, "gtol": 1e-10},
     )
     if not result.success:
         raise RuntimeError(
