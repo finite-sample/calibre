@@ -74,6 +74,33 @@ For a statistical rather than structural account of a fitted curve — where the
 flat regions are, and how much of the score they cost you — use the CORP
 decomposition in :doc:`evaluation`.
 
+Reporting interface
+-------------------
+
+All six single-score calibrators and the multiclass temperature scaler
+support the same three operations. Printing the fitted model shows the
+sample and fitted settings. The summary explains the fit in more detail.
+The dictionary preserves full precision and excludes individual observations.
+
+.. code-block:: python
+
+   from calibre import Reportable, TemperatureScaler
+
+   model = TemperatureScaler().fit([[0.7, 0.2, 0.1], [0.3, 0.6, 0.1]], [0, 1])
+   assert isinstance(model, Reportable)
+   print(model)
+   print(model.summary())
+   assert model.to_dict()["class_counts"] == (1, 1, 0)
+
+Calibration reports, reliability diagrams, policy comparisons, policy
+selections and tuning reports implement the same interface. A decision
+selection exports its validation results without case IDs. Keep the original
+object to check for overlap with a test set. A dictionary is a snapshot,
+so it cannot refit a model or reproduce those overlap checks.
+
+.. autoclass:: calibre.Reportable
+   :members: summary, to_dict
+
 Fit reports
 -----------
 

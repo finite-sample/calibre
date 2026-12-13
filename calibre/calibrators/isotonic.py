@@ -111,6 +111,13 @@ class IsotonicCalibrator(BaseCalibrator):
         )
         self.isotonic_.fit(X, y, sample_weight=sample_weight)
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {
+            "increasing": bool(self.isotonic_.increasing_),
+            "out_of_bounds": self.out_of_bounds,
+        }
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Apply isotonic calibration to new data.
 

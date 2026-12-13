@@ -3,9 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
+from sklearn.exceptions import NotFittedError
+
+
+@runtime_checkable
+class Reportable(Protocol):
+    """Common interface for fitted estimators and evaluation results."""
+
+    def summary(self) -> str:
+        """Return a human-readable diagnostic summary."""
+        ...
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a detached snapshot for programmatic use."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -23,6 +37,21 @@ class SelectionReport:
     n_candidates: int
     n_failed: int
     random_state: int | None
+
+    def __str__(self) -> str:
+        """Show the winning tuning score."""
+        return f"{self.n_folds} folds, best {self.scoring} {self.best_score:.6g}"
+
+    def summary(self) -> str:
+        """Describe the sample, folds and candidate failures."""
+        return (
+            f"{self} on {self.n_observations:,} rows ({self.sampling}). "
+            f"{self.n_failed} of {self.n_candidates} candidates failed."
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a detached snapshot of the tuning decisions."""
+        return asdict(self)
 
 
 def _effective_size(weight: np.ndarray) -> float:
@@ -55,6 +84,7 @@ class FitReport:
     weighted: bool
     parameters: tuple[tuple[str, float | int | str], ...]
     selection: SelectionReport | None
+    class_counts: tuple[int, ...] | None
 
     def __str__(self) -> str:
         """Show the sample and the most consequential fitting decisions."""
@@ -62,6 +92,8 @@ class FitReport:
         if self.n_events is not None:
             unit = "event" if self.n_events == 1 else "events"
             rows += f", {self.n_events:,} {unit}"
+        if self.class_counts is not None:
+            rows += f", {len(self.class_counts)} classes"
         if self.n_input > self.n_observations:
             excluded = self.n_input - self.n_observations
             unit = "row" if excluded == 1 else "rows"
@@ -114,6 +146,10 @@ class FitReport:
             str: A multiline summary of this fit.
         """
         lines = [str(self)]
+        if self.class_counts is not None:
+            lines.append("Class counts " + ", ".join(map(str, self.class_counts)) + ".")
+            if 0 in self.class_counts:
+                lines.append("Some classes have no observed examples.")
         if self.event_rate is not None:
             label = "Weighted event rate" if self.weighted else "Event rate"
             lines.append(f"{label} {100 * self.event_rate:.6g}%.")
@@ -151,38 +187,68 @@ class FitReport:
         return result
 
 
-def _fit_report(
-    model: Any,
-    y: np.ndarray,
-    weight: np.ndarray | None,
-    selection: SelectionReport | None,
-) -> FitReport:
-    """Snapshot the fit before the caller can mutate the input arrays."""
-    w = np.ones(y.size) if weight is None else weight
-    positive = w > 0
-    w = w[positive]
-    target = y[positive]
-    binary = bool(np.all((target == 0) | (target == 1)))
-    settings = []
-    for name in ("n_knots", "alpha", "lam", "min_increment", "bandwidth"):
-        if hasattr(model, name + "_"):
-            value = getattr(model, name + "_")
-            settings.append(
-                (name, value.item() if isinstance(value, np.generic) else value)
-            )
-    if hasattr(model, "link"):
-        settings.append(("link", model.link))
-    return FitReport(
-        method=type(model).__name__,
-        n_input=y.size,
-        n_observations=w.size,
-        n_events=int(np.count_nonzero(target)) if binary else None,
-        event_rate=float(w[target == 1].sum() / w.sum()) if binary else None,
-        effective_sample_size=_effective_size(w),
-        event_effective_size=_effective_size(w[target == 1]) if binary else None,
-        nonevent_effective_size=_effective_size(w[target == 0]) if binary else None,
-        max_weight_share=float(w.max() / w.sum()),
-        weighted=weight is not None,
-        parameters=tuple(settings),
-        selection=selection,
-    )
+class FitReportingMixin:
+    """Share one fit lifecycle and display across binary and multiclass models."""
+
+    fit_report_: FitReport
+
+    def __str__(self) -> str:
+        """Display the fitted sample or the estimator settings before fitting."""
+        report = getattr(self, "fit_report_", None)
+        return str(report) if report is not None else repr(self)
+
+    def summary(self) -> str:
+        """Summarize the fitted sample, weights and tuning decisions.
+
+        Returns:
+            str: Details from the most recent successful fit. Use
+                ``fit_report_.to_dict()`` for machine-readable fields.
+        """
+        return self._require_report().summary()
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the fitted summary as a detached dictionary."""
+        return self._require_report().to_dict()
+
+    def _require_report(self) -> FitReport:
+        """Guard reporting for estimators with and without scikit-learn tags."""
+        if not hasattr(self, "fit_report_"):
+            raise NotFittedError("Call fit() before requesting a report.")
+        return self.fit_report_
+
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Let subclasses declare their own fitted settings."""
+        return {}
+
+    def _make_fit_report(
+        self,
+        y: np.ndarray,
+        weight: np.ndarray | None = None,
+        selection: SelectionReport | None = None,
+        *,
+        n_classes: int | None = None,
+    ) -> FitReport:
+        """Snapshot the positive-weight sample and the actual tuning decisions."""
+        w = np.ones(y.size) if weight is None else weight
+        positive = w > 0
+        w = w[positive]
+        target = y[positive]
+        binary = n_classes is None and bool(np.all((target == 0) | (target == 1)))
+        counts = None
+        if n_classes is not None:
+            counts = tuple(np.bincount(target, minlength=n_classes).tolist())
+        return FitReport(
+            method=type(self).__name__,
+            n_input=y.size,
+            n_observations=w.size,
+            n_events=int(np.count_nonzero(target)) if binary else None,
+            event_rate=float(w[target == 1].sum() / w.sum()) if binary else None,
+            effective_sample_size=_effective_size(w),
+            event_effective_size=_effective_size(w[target == 1]) if binary else None,
+            nonevent_effective_size=_effective_size(w[target == 0]) if binary else None,
+            max_weight_share=float(w.max() / w.sum()),
+            weighted=weight is not None,
+            parameters=tuple(self._report_parameters().items()),
+            selection=selection,
+            class_counts=counts,
+        )

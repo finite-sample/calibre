@@ -257,6 +257,10 @@ class NearlyIsotonicCalibrator(BaseCalibrator):
             sample_weight=sample_weight,
         )
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {"lam": self.lam_}
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Map scores through the fitted calibration curve.
 

@@ -408,6 +408,16 @@ class SplineCalibrator(BaseCalibrator):
         out = expit(eta) if self.link == "logit" else eta
         return np.clip(out, 0.0, 1.0) if clip else np.asarray(out, dtype=float)
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {
+            "n_knots": self.n_knots_,
+            "alpha": self.alpha_,
+            "link": self.link,
+            "knots": self.basis_.transformer_.knots,
+            "requested_knots": self.knots,
+        }
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Map scores through the fitted calibration curve.
 

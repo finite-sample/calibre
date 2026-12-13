@@ -112,6 +112,7 @@ def test_public_namespace_is_fully_accounted_for():
         "NearlyIsotonicCalibrator",
         "SplineCalibrator",
         "RelaxedPAVACalibrator",
+        "Reportable",
         "SelectionReport",
         "TemperatureScaler",
         "root_mean_squared_calibration_error",

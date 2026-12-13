@@ -13,13 +13,13 @@ import logging
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-from .fit_report import SelectionReport, _fit_report
-from .utils.validation import _finite_weight_total, check_fitted
+from .fit_report import FitReportingMixin, SelectionReport
+from .utils.validation import _finite_weight_total
 
 logger = logging.getLogger(__name__)
 
 
-class BaseCalibrator(BaseEstimator, TransformerMixin):
+class BaseCalibrator(FitReportingMixin, BaseEstimator, TransformerMixin):
     """Base class for all calibrators.
 
     All calibrator classes should inherit from this base class to ensure
@@ -116,8 +116,8 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
             self._fit_data_weight = (
                 None if weight is None else np.asarray(weight, dtype=float).ravel()
             )
-            self.fit_report_ = _fit_report(
-                self, self._fit_data_y, self._fit_data_weight, self._selection
+            self.fit_report_ = self._make_fit_report(
+                self._fit_data_y, self._fit_data_weight, self._selection
             )
             self._is_fitted = True
             self._run_diagnostics()
@@ -127,21 +127,6 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
                 self._reset_fit_state()
 
         return self
-
-    def __str__(self) -> str:
-        """Display the fitted sample or the estimator settings before fitting."""
-        report = getattr(self, "fit_report_", None)
-        return str(report) if report is not None else repr(self)
-
-    def summary(self) -> str:
-        """Summarize the fitted sample, weights and tuning decisions.
-
-        Returns:
-            str: Details from the most recent successful fit. Use
-                ``fit_report_.to_dict()`` for machine-readable fields.
-        """
-        check_fitted(self, ["fit_report_"])
-        return self.fit_report_.summary()
 
     def _record_selection(self, selection: SelectionReport) -> None:
         """Capture the actual tuning sample, including unseeded draws."""

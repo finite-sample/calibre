@@ -6,10 +6,10 @@ Bootstrap intervals condition on model fitting and validation selection.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from numbers import Integral
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -132,6 +132,42 @@ class DecisionReport:
         for name in ("policies", "values", "action_rates", "differences", "intervals"):
             object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
 
+    def __str__(self) -> str:
+        """Show the number of cases and the comparison policy."""
+        return (
+            f"{len(self.policies)} policies evaluated on {self.n_observations:,} "
+            f"cases against {self.reference}."
+        )
+
+    def summary(self) -> str:
+        """Compare observed values and selection rates with the reference."""
+        lines = [str(self)]
+        for name, value in self.values.items():
+            text = f"{name}  payoff {value:.6g}  acted on {self.action_rates[name]:.2%}"
+            if name in self.differences:
+                text += f"  difference {self.differences[name]:+.6g}"
+            if name in self.intervals and self.interval_level is not None:
+                lo, hi = self.intervals[name]
+                text += f"  {self.interval_level:.1%} interval [{lo:.6g}, {hi:.6g}]"
+            lines.append(text)
+        return "\n".join(lines)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Export task, policies, estimates and uncertainty without case data."""
+        return {
+            "task": asdict(self.task),
+            "policies": {k: asdict(v) for k, v in self.policies.items()},
+            "n_observations": self.n_observations,
+            "values": dict(self.values),
+            "action_rates": dict(self.action_rates),
+            "reference": self.reference,
+            "differences": dict(self.differences),
+            "intervals": {k: list(v) for k, v in self.intervals.items()},
+            "interval_level": self.interval_level,
+            "n_resamples": self.n_resamples,
+            "random_state": self.random_state,
+        }
+
 
 @dataclass(frozen=True)
 class DecisionSelection:
@@ -146,6 +182,19 @@ class DecisionSelection:
     selected: str
     validation: DecisionReport
     case_ids: frozenset[Hashable]
+
+    def __str__(self) -> str:
+        """Identify the policy selected on validation cases."""
+        count = self.validation.n_observations
+        return f"Selected {self.selected} on {count:,} validation cases."
+
+    def summary(self) -> str:
+        """Show selection and validation performance without case identifiers."""
+        return f"{self}\n{self.validation.summary()}"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Export the selection and its validation report without identifiers."""
+        return {"selected": self.selected, "validation": self.validation.to_dict()}
 
     def __post_init__(self) -> None:
         """Freeze identifiers and validate selection provenance.

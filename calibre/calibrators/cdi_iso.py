@@ -284,6 +284,15 @@ class CDIIsotonicCalibrator(BaseCalibrator):
             np.asarray(economics_weight, dtype=float),
         )
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {
+            "alpha": self.alpha_,
+            "bandwidth": self.bandwidth_,
+            "gamma": self.gamma_,
+            "thresholds": int(self.thresholds_.size),
+        }
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Map probability scores through the fitted CDI-ISO step function.
 

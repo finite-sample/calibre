@@ -434,3 +434,23 @@ implements structural plateau detection with a sample-count density label. Earli
 CHANGELOGs advertised bootstrap tie stability, conditional AUC among tied pairs,
 minimum detectable difference, and a supported/limited-data/inconclusive classifier;
 none of those were ever written. Do not restate them here or anywhere else.
+
+### Fitted results and numerical identities
+
+Every public calibrator exposes the same reporting operations. Use
+`FitReportingMixin` and declare fitted settings in `_report_parameters`.
+Keep `fit` chainable. Check the short display, `summary()` and `to_dict()`
+against the actual fit, including refits and failures. Export aggregate
+diagnostics without observations or case identifiers.
+
+For numerical changes use the `audit-code` identities checklist. Hold the
+objective fixed and check predictions on a common grid after permuting rows
+with labels and weights, substituting unit weights, adding zero-weight rows,
+and splitting a frequency weight between identical rows. Check scale only
+when the loss and penalty imply it. Recompute the objective independently
+when predictions differ. Show that a regression test fails without the fix.
+
+State what stays fixed. Cross-validation partitions can change with row order.
+Quantile knots can differ between weighted and unweighted samples. Use fixed
+settings and a common basis to isolate solver behavior. For a split row, the
+fitted curve may stay the same while the row count and Kish size change.
