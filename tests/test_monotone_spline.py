@@ -112,9 +112,7 @@ def test_ispline_basis_columns_are_monotone(n_knots, degree, knots):
     M = basis.design(x)
 
     diffs = np.diff(M, axis=0)
-    assert np.all(diffs >= -1e-10), (
-        f"basis column not monotone; worst decrease {diffs.min():.3e}"
-    )
+    assert np.all(diffs >= -1e-10), f"minimum basis increment {diffs.min():.3e}"
 
 
 @pytest.mark.parametrize(("n_knots", "degree", "knots"), BASIS_CONFIGS)
@@ -127,9 +125,7 @@ def test_ispline_basis_is_monotone_outside_the_knot_range(n_knots, degree, knots
     M = basis.design(np.linspace(-0.5, 1.5, 800))
 
     diffs = np.diff(M, axis=0)
-    assert np.all(diffs >= -1e-10), (
-        f"basis not monotone under extrapolation; worst {diffs.min():.3e}"
-    )
+    assert np.all(diffs >= -1e-10), f"minimum extrapolated step {diffs.min():.3e}"
 
 
 def test_ispline_basis_drops_the_constant_column():
@@ -146,9 +142,7 @@ def test_ispline_basis_drops_the_constant_column():
     M = basis.design(x)
 
     for j in range(M.shape[1]):
-        assert not np.allclose(M[:, j], M[0, j]), (
-            f"column {j} is constant; the partition-of-unity column was not dropped"
-        )
+        assert not np.allclose(M[:, j], M[0, j]), f"unexpected constant column {j}"
 
 
 # --------------------------------------------------------------------------- #
@@ -268,9 +262,7 @@ def test_final_model_is_refit_on_all_data():
         fold = SplineCalibrator(
             n_knots=8, degree=3, alpha=0.1, cv=4, random_state=0
         ).fit(x[train_idx], y[train_idx])
-        assert not np.allclose(full, fold.transform(grid), atol=1e-12), (
-            "fitted curve matches a single-fold fit, so it was not refit on all data"
-        )
+        assert not np.allclose(full, fold.transform(grid), atol=1e-12), "fold fit"
 
 
 def test_cross_validation_selects_alpha():
@@ -383,9 +375,7 @@ def test_identity_link_attains_the_constrained_optimum(alpha):
 
     ours = objective(intercept, delta)
     ref = objective(float(theta.value[0]), np.asarray(d.value))
-    assert ours <= ref + 1e-6 * max(1.0, abs(ref)), (
-        f"ours={ours:.8f} worse than CVXPY={ref:.8f}"
-    )
+    assert ours <= ref + 1e-6 * max(1.0, abs(ref)), f"{ours:.8f} > CVXPY {ref:.8f}"
 
 
 @pytest.mark.parametrize("link", ["identity", "logit"])
@@ -463,9 +453,7 @@ def test_links_agree_closely_on_log_loss():
 
     best = min(scores.values())
     for link, value in scores.items():
-        assert value <= best * 1.05, (
-            f"{link} is more than 5% worse than the better link: {scores}"
-        )
+        assert value <= best * 1.05, f"{link} exceeds 5% loss margin: {scores}"
 
 
 def test_monotone_spline_solver_rejects_invalid_weights():
@@ -570,9 +558,7 @@ def test_pinned_spline_alpha_preserves_mean_calibration():
     base = float(y.mean())
     for alpha in (0.0, 0.1, 1.0, 10.0, 1000.0):
         f = SplineCalibrator(alpha=alpha).fit_transform(x, y)
-        assert abs(float(f.mean()) - base) < 0.05, (
-            f"alpha={alpha}: E[beta]={f.mean():.4f} drifted from base rate {base:.4f}"
-        )
+        assert abs(float(f.mean()) - base) < 0.05, f"{alpha=}, {f.mean()=}, {base=}"
 
 
 # --------------------------------------------------------------------------- #
@@ -896,33 +882,30 @@ def test_ties_do_not_depend_on_input_order(cls_name):
     np.testing.assert_allclose(first, second, atol=1e-9)
 
 
-def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
-    """A separated low tail must not let selection pick an unbounded problem.
+def test_logit_auto_floor_on_a_separated_basis():
+    """The first basis function affects only zeros in this ten-knot fit."""
+    from calibre import SplineCalibrator
 
-    Under ``y ~ Bernoulli(x**3)`` the lowest scores are all zero. With
-    ``alpha=0`` the logit likelihood then has no maximizer: lowering the first
-    B-spline coefficient only moves the fit where every label is 0, so the loss
-    falls forever and the returned intercept is wherever L-BFGS-B stopped
-    (-31 for this basis at n=3000, -5e5 at n=20,000). Cross-validation used to
-    pick that candidate. The intercept is checked against CVXPY on the same
-    objective, so it is the optimum rather than a stopping point.
-    """
+    rng = np.random.default_rng(3)
+    x = rng.random(600)
+    y = (rng.random(x.size) < x**3).astype(float)
+    cal = SplineCalibrator(n_knots=10).fit(x, y)
+    support = 1.0 - cal.basis_.design(x)[:, 0] > 1e-12
+    assert support.any()
+    assert np.all(y[support] == 0.0)
+    assert cal.alpha_ >= 1e-5
+
+
+def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
+    """Compare the selected basis and penalty with an independent convex fit."""
     import cvxpy as cp
 
     from calibre import SplineCalibrator
-    from calibre._core import monotone_spline_basis
 
     rng = np.random.default_rng(0)
     n = 3000
     x = rng.random(n)
     y = (rng.random(n) < x**3).astype(float)
-
-    # The premise: on a grid basis, the first B-spline (1 - I_1) touches only
-    # y=0 rows, so with alpha=0 the loss decreases without bound along it.
-    grid_basis = monotone_spline_basis(n_knots=10, degree=3, knots="quantile")
-    first_bspline = 1.0 - grid_basis.fit(x).design(x)[:, 0]
-    assert np.any(first_bspline > 1e-12)
-    assert np.all(y[first_bspline > 1e-12] == 0.0)
 
     cal = SplineCalibrator().fit(x, y)
     M = cal.basis_.design(x)

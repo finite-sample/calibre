@@ -7,26 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-12
+
 ### Changed
 
-- Fit CORP reliability diagrams with SciPy's compiled isotonic regression after
-  pooling tied forecast scores. This speeds up the diagram and its score
-  decomposition when many forecast scores are distinct.
+- Requires Python 3.13+, NumPy 2.4.6+, SciPy 1.15+, and scikit-learn 1.10+.
+  The Platt benchmark now uses `alpha=1e-10`, equivalent to the former
+  `C=1e10`.
+- CORP reliability diagrams now use SciPy's compiled isotonic regression
+  after pooling tied forecasts. In a local timing comparison on 50,000
+  forecasts, median runtime fell from 58.7 to 5.2 ms with distinct scores
+  and from 2.70 to 2.65 ms with 50 score levels.
 
 ### Fixed
 
-- `SplineCalibrator(link="logit", alpha="auto")` now searches `alpha=1e-5`
-  where it used to search `alpha=0`. When the lowest scores are all `y=0`, the
-  unpenalized logit likelihood has no maximizer: lowering the first spline
-  coefficient keeps reducing log loss, so the fitted intercept was wherever
-  L-BFGS-B stopped (-5.2e5 in one 20,000-row fit), and cross-validation often
-  chose that candidate. Any positive penalty bounds the bend at the low end;
-  1e-5 is the smallest value at which the optimizer still matched CVXPY's
-  intercept (within 0.01) in every separated case tried. Results change: in the
-  committed benchmark 114 of 300 spline fits moved, mean held-out log loss fell
-  by 0.012, the worst fit went from 1.387 to 0.442, and 59 fits got slightly
-  worse (at most +0.088, on the 228-row and small-sample designs). The identity
-  link and an explicitly supplied `alpha` are unchanged.
+- For `SplineCalibrator(link="logit", alpha="auto")`, the smallest penalty
+  in the search is now `1e-5` instead of zero. If the first basis function
+  affects only observations with outcome zero, the unpenalized fit can keep
+  lowering its loss by driving the first coefficient toward minus infinity.
+  The penalty limits curvature. Complete or quasi-complete separation can
+  still leave the slope unbounded. The identity link and explicitly chosen
+  penalties are unchanged.
+- Across 300 matched spline fits in the benchmark, mean held-out log loss
+  fell from 0.34577 to 0.34130. Loss fell in 55 fits, rose in 59, and was
+  unchanged in 186. The previous worst case improved from 1.387 to 0.442.
+  The new maximum was 0.653, up from 0.565 for that case.
+- `corp_reliability` and `score_decomposition` raise `ValueError` when the
+  sum of the weights overflows. With a finite total, the decomposition now
+  normalizes weights before multiplying by losses to avoid overflow for
+  large weights.
 
 ## [0.14.0] - 2026-09-19
 

@@ -343,7 +343,9 @@ class SplineCalibrator(BaseCalibrator):
             # caps that bend. The flat base-rate start is feasible with zero
             # penalty, so at the optimum alpha * ||D delta||^2 <= H(base rate)
             # <= log 2, and every second difference of the coefficients is at
-            # most sqrt(log 2 / alpha). Only complete separation stays unbounded.
+            # most sqrt(log 2 / alpha). An affine coefficient sequence has zero
+            # penalty, so complete or quasi-complete separation can still leave
+            # the slope unbounded.
             alpha_grid = [max(a, self.LOGIT_ALPHA_FLOOR) for a in self.ALPHA_GRID]
         else:
             alpha_grid = list(self.ALPHA_GRID)

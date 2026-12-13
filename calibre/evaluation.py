@@ -263,11 +263,14 @@ def corp_reliability(
         y_true: Binary outcomes in ``{0, 1}`` from evaluation data not used to fit
             the forecaster.
         y_pred: Forecast probabilities in ``[0, 1]`` on the same evaluation data.
-        sample_weight: Non-negative frequency or evaluation-mass weights. Zero-weight
+        sample_weight: Non-negative weights with a finite total. Zero-weight
             observations are ignored. Defaults to 1.
 
     Returns:
         ReliabilityDiagram: The fitted diagram.
+
+    Raises:
+        ValueError: If the sum of observation weights is not finite.
 
     Examples:
         >>> import numpy as np
@@ -294,6 +297,12 @@ def corp_reliability(
     y_true, y_pred, weights = _validate_binary_probability_metric_inputs(
         y_true, y_pred, sample_weight
     )
+
+    # Overflow can silently turn a pooled event frequency into zero.
+    if sample_weight is not None:
+        with np.errstate(over="ignore"):
+            if not np.isfinite(weights.sum()):
+                raise ValueError("sample_weight must have a finite total")
 
     # Tied forecasts are one point, carrying their pooled weight.
     prediction_values, y_mean, weights = aggregate_ties(y_pred, y_true, weights)
@@ -326,7 +335,7 @@ def score_decomposition(
             vectorized callable accepting ``(y_true, y_pred)`` and returning one
             finite loss per observation. The caller is responsible for ensuring a
             custom score is proper for binary probability forecasts.
-        sample_weight: Non-negative frequency or evaluation-mass weights. Zero-weight
+        sample_weight: Non-negative weights with a finite total. Zero-weight
             observations are ignored. Defaults to 1.
 
     Returns:
@@ -375,14 +384,15 @@ def score_decomposition(
     y_true, y_pred, weights = _validate_binary_probability_metric_inputs(
         y_true, y_pred, sample_weight
     )
+    diagram = corp_reliability(y_true, y_pred, sample_weight=weights)
     total = weights.sum()
+    mass = weights / total
 
     def mean_score(forecast: np.ndarray) -> float:
         values = _score_values(scoring, y_true, forecast)
-        return float(np.sum(values * weights) / total)
+        return float(np.sum(values * mass))
 
     # Recalibrated forecasts, evaluated at each observation's own forecast value.
-    diagram = corp_reliability(y_true, y_pred, sample_weight=weights)
     recalibrated = np.interp(
         y_pred, diagram.prediction_values, diagram.event_probabilities
     )
