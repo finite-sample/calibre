@@ -151,6 +151,22 @@ def test_diagram_rejects_negative_weights_even_when_ties_cancel_them():
         corp_reliability(y, x, sample_weight=w)
 
 
+@pytest.mark.parametrize("metric", [corp_reliability, score_decomposition])
+@pytest.mark.parametrize("pred", [[0.2, 0.2], [0.2, 0.8]])
+def test_corp_rejects_overflowing_total_weight(metric, pred):
+    """The total must be representable before tied forecasts are pooled."""
+    with pytest.raises(ValueError, match="finite total"):
+        metric(np.array([1, 0]), np.array(pred), sample_weight=np.full(2, 1e308))
+
+
+def test_log_loss_with_large_representable_weights():
+    """Equal weights cancel, even when multiplying one by its loss would overflow."""
+    y = np.array([1, 0])
+    p = np.array([0.0, 1.0])
+    actual = score_decomposition(y, p, score="log", sample_weight=np.full(2, 1e307))
+    assert actual == pytest.approx(score_decomposition(y, p, score="log"))
+
+
 def test_zero_mass_ties_drop_before_isotonic_fit():
     """The weighted rates 1/3 and 0 pool to 1/4 after the empty tie drops."""
     diagram = corp_reliability(
