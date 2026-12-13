@@ -293,7 +293,10 @@ class SplineCalibrator(BaseCalibrator):
             order = np.argsort(X_fit, kind="stable")
             X_fit, y_fit, fit_weight = X_fit[order], y_fit[order], fit_weight[order]
             if np.any(np.diff(X_fit) == 0):
-                X_fit, y_fit, fit_weight = aggregate_ties(X_fit, y_fit, fit_weight)
+                # Identity targets may exceed one. Scale before forming y*w.
+                X_fit, y_fit, fit_weight = aggregate_ties(
+                    X_fit, y_fit, fit_weight / fit_weight.sum()
+                )
         intercept, coef = fit_monotone_spline(
             basis.design(X_fit),
             y_fit,

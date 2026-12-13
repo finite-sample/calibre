@@ -1046,3 +1046,15 @@ def test_weighted_logit_is_invariant_to_row_order():
         return model.fit(x[order], y[order], sample_weight=w[order]).transform(x)
 
     np.testing.assert_allclose(fit(np.arange(x.size)), fit(np.argsort(x)), atol=1e-8)
+
+
+def test_tied_identity_targets_preserve_finite_weight_rescaling():
+    """The total is finite even though multiplying a raw weight by 30 overflows."""
+    from calibre import SplineCalibrator
+
+    x = np.repeat([0.0, 0.5, 1.0], 2)
+    y = 10 + 20 * x
+    model = SplineCalibrator(link="identity", clip_output=False, alpha=0, n_knots=3)
+    with np.errstate(over="raise"):
+        fitted = model.fit(x, y, sample_weight=np.full_like(x, 1e307))
+    np.testing.assert_allclose(fitted.transform(x), y, atol=1e-10)
