@@ -368,6 +368,7 @@ def test_nearly_isotonic_auto_cv_preserves_penalty_per_unit_weight(
         (np.r_[np.ones(79), np.nan], "finite non-negative"),
         (np.r_[np.ones(79), -1.0], "finite non-negative"),
         (np.zeros(80), "at least one positive"),
+        (np.full(80, 1e307), "finite total"),
     ],
 )
 def test_select_by_cv_rejects_malformed_sample_weights(sample_weight, match):
@@ -571,3 +572,51 @@ def test_resolve_auto_passes_numbers_through():
     """A number needs no data and no search."""
     empty = np.array([])
     assert resolve_auto(0.25, "alpha", [1.0], lambda **kw: None, empty, empty) == 0.25
+
+
+@pytest.mark.parametrize("events", [1, 2, 5, 995, 998, 999])
+def test_selection_preserves_rare_class_folds(events):
+    """The search cap must not erase a class or reduce available folds."""
+    x = np.linspace(0, 1, 1000)
+    y = (np.arange(x.size) < events).astype(float)
+    sizes = []
+
+    class Recorder:
+        def __init__(self, value):
+            self.value = value
+
+        def fit(self, X, y):
+            sizes.append(len(y))
+
+        def transform(self, X):
+            return np.full(X.size, self.value)
+
+    def select():
+        return select_by_cv(Recorder, {"value": [0.5]}, x, y, max_cv_samples=20)
+
+    count = min(events, len(y) - events)
+    if count == 1:
+        with pytest.raises(ValueError, match="at least two observations"):
+            select()
+    else:
+        select()
+        assert len(sizes) == count
+        assert sum(sizes) == (count - 1) * len(y)
+
+
+@pytest.mark.parametrize("model", [IsotonicCalibrator(), SplineCalibrator()])
+def test_fit_rejects_overflowing_weight_total(model):
+    """An infinite denominator silently changes fitted probabilities."""
+    with np.errstate(over="raise"), pytest.raises(ValueError, match="finite total"):
+        model.fit([0.1, 0.2, 0.3], [1, 0, 1], sample_weight=[1e308] * 3)
+
+
+def test_proportional_tuning_sample_at_fold_boundary():
+    """A 5% minority yields five events in a tuning sample of 100."""
+    from calibre.selection import _tuning_rows
+
+    y = (np.arange(1000) < 50).astype(float)
+    for seed in range(5):
+        keep = _tuning_rows(y, 100, 5, seed)
+        assert len(np.unique(keep)) == 100
+        assert y[keep].sum() == 5

@@ -10,6 +10,15 @@ import numpy as np
 from sklearn.utils import check_array
 
 
+def _finite_weight_total(weights: np.ndarray) -> float:
+    """Reject overflow before pooling or normalizing finite weights."""
+    with np.errstate(over="ignore"):
+        total = float(weights.sum())
+    if not np.isfinite(total):
+        raise ValueError("sample_weight must have a finite total")
+    return total
+
+
 def _validate_probability_vector(y_pred: np.ndarray) -> np.ndarray:
     """Validate one non-empty vector of finite forecast probabilities."""
     raw = np.asarray(y_pred)

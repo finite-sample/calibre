@@ -922,3 +922,144 @@ def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
     cp.Problem(cp.Minimize(obj), [d >= 0]).solve(solver=cp.CLARABEL)
 
     assert cal.intercept_ == pytest.approx(float(theta.value), abs=1e-2)
+
+
+@pytest.mark.parametrize("link", ["identity", "logit"])
+def test_dominant_weight_does_not_flatten_other_group(link):
+    """Two ordered group means are feasible and minimize both losses exactly."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0.0], [1.0], [1.0]])
+    intercept, coef = fit_monotone_spline(
+        design,
+        np.array([0.1, 0.7, 0.9]),
+        sample_weight=np.array([1e9, 1.0, 1.0]),
+        alpha=0.0,
+        link=link,
+    )
+    eta = intercept + design @ coef
+    pred = expit(eta) if link == "logit" else eta
+    np.testing.assert_allclose(pred, [0.1, 0.8, 0.8], atol=1e-5)
+
+
+@pytest.mark.parametrize("link", ["identity", "logit"])
+@pytest.mark.parametrize("dominant", [0, 1, 2])
+def test_equal_increments_minimize_weighted_penalized_loss(link, dominant):
+    """On both scales, the exact fit has zero penalty for any positive weights."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0, 0], [1, 0], [1, 1]], dtype=float)
+    y = np.array([0.1, 0.5, 0.9])
+    weights = np.ones(3)
+    weights[dominant] = 1e9
+    intercept, coef = fit_monotone_spline(
+        design, y, sample_weight=weights, alpha=1e-5, link=link
+    )
+    eta = intercept + design @ coef
+    np.testing.assert_allclose(expit(eta) if link == "logit" else eta, y, atol=1e-5)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_binary_logit_preserves_light_group_with_one_heavy_observation(reverse):
+    """A two-level fit must recover both empirical frequencies in either tail."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0], [0], [1], [1]], dtype=float)
+    y = np.array([0.0, 1.0, 0.0, 1.0])
+    weights = np.array([3.0, 1.0, 1.0, 1e8])
+    if reverse:
+        weights = weights[::-1]
+    expected = np.array(
+        [
+            np.average(g, weights=w)
+            for g, w in zip(np.split(y, 2), np.split(weights, 2), strict=True)
+        ]
+    )
+    intercept, coef = fit_monotone_spline(
+        design, y, sample_weight=weights, alpha=0.0, link="logit"
+    )
+    pred = expit(intercept + design @ coef)
+    np.testing.assert_allclose(pred[::2], expected, atol=1e-6)
+
+
+def test_splitting_heavy_observation_preserves_fixed_logit_fit():
+    """Duplicating a row with half its weight preserves the entire objective."""
+    from calibre import SplineCalibrator
+
+    rng = np.random.default_rng(0)
+    x = rng.random(200)
+    y = (rng.random(x.size) < x).astype(float)
+    w = np.ones_like(x)
+    w[0] = 1e8
+    grid = np.linspace(0, 1, 101)
+
+    def predict(x, y, w):
+        model = SplineCalibrator(n_knots=5, alpha=0.01, knots="uniform")
+        return model.fit(x, y, sample_weight=w).transform(grid)
+
+    single = predict(x, y, w)
+    w[0] /= 2
+    split = predict(np.r_[x, x[0]], np.r_[y, y[0]], np.r_[w, w[0]])
+    np.testing.assert_allclose(single, split, atol=1e-6)
+
+
+@pytest.mark.parametrize("mixed_tie", [False, True])
+def test_two_heavy_events_beat_a_feasible_nonflat_curve(mixed_tie):
+    """A successful solve must beat a feasible increasing curve on the same basis."""
+    from calibre import SplineCalibrator
+
+    x = np.linspace(0.001, 0.999, 400)
+    y = np.random.default_rng(42).binomial(1, x).astype(float)
+    w = np.ones(x.size)
+    w[[200, 380]] = 1e8
+    y[[200, 380]] = 1
+    if mixed_tie:
+        x = np.append(x, x[30])
+        y = np.append(y, 1 - y[30])
+        w = np.append(w, 1.0)
+    model = SplineCalibrator(n_knots=5, alpha=1e-5).fit(x, y, sample_weight=w)
+    design = model.basis_.design(x)
+
+    def loss(intercept, increments):
+        eta = intercept + design @ increments
+        log_loss = np.average(np.logaddexp(0, (1 - 2 * y) * eta), weights=w)
+        return log_loss + model.alpha_ * np.sum(np.diff(increments) ** 2)
+
+    # Equal increments incur no penalty. Center the curve below the first
+    # heavy event so both heavy observations receive high probabilities.
+    delta = np.full_like(model.coef_, 10.0)
+    assert loss(model.intercept_, model.coef_) <= loss(14 - design[200] @ delta, delta)
+
+
+def test_weighted_logit_is_invariant_to_row_order():
+    """Fixed settings and unique scores define the same objective after sorting."""
+    from calibre import SplineCalibrator
+
+    rng = np.random.default_rng(62)
+    x = rng.random(15)
+    y = (rng.random(x.size) < x).astype(float)
+    w = 10.0 ** rng.uniform(-8, 8, x.size)
+
+    def fit(order):
+        model = SplineCalibrator(alpha=1, n_knots=20, degree=1)
+        return model.fit(x[order], y[order], sample_weight=w[order]).transform(x)
+
+    np.testing.assert_allclose(fit(np.arange(x.size)), fit(np.argsort(x)), atol=1e-8)
+
+
+def test_tied_identity_targets_preserve_finite_weight_rescaling():
+    """The total is finite even though multiplying a raw weight by 30 overflows."""
+    from calibre import SplineCalibrator
+
+    x = np.repeat([0.0, 0.5, 1.0], 2)
+    y = 10 + 20 * x
+    model = SplineCalibrator(link="identity", clip_output=False, alpha=0, n_knots=3)
+    with np.errstate(over="raise"):
+        fitted = model.fit(x, y, sample_weight=np.full_like(x, 1e307))
+    np.testing.assert_allclose(fitted.transform(x), y, atol=1e-10)

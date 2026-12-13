@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .utils import check_arrays
+from .utils.validation import _finite_weight_total
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -90,7 +91,7 @@ def _sample_weight_or_ones(
         raise ValueError("sample_weight must have the same shape as y")
     if not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("sample_weight must contain finite non-negative values")
-    if np.sum(w) <= 0.0:
+    if _finite_weight_total(w) <= 0.0:
         raise ValueError("sample_weight must contain at least one positive weight")
     return w
 
@@ -210,6 +211,30 @@ def _grid_points(param_grid: dict[str, Sequence[Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def _tuning_rows(
+    y: np.ndarray, size: int, cv: int, random_state: int | None
+) -> np.ndarray | slice:
+    """Decide whether to subsample before seeing which events a draw retains."""
+    from sklearn.model_selection import train_test_split
+
+    if np.all((y == 0) | (y == 1)):
+        events = int(np.count_nonzero(y))
+        minority = min(events, y.size - events)
+        if minority:
+            # A proportional sample needs at least one case per fold. Picking
+            # only draws that happen to qualify would favor high event rates.
+            if minority * size < cv * y.size or y.size - size < 2:
+                return slice(None)
+            keep, _ = train_test_split(
+                np.arange(y.size),
+                train_size=size,
+                stratify=y,
+                random_state=random_state,
+            )
+            return np.asarray(keep)
+    return np.random.default_rng(random_state).choice(y.size, size=size, replace=False)
+
+
 def select_by_cv(
     calibrator_factory: Callable[..., Any],
     param_grid: dict[str, Sequence[Any]],
@@ -239,9 +264,10 @@ def select_by_cv(
         scoring: ``"log_loss"`` (default), ``"brier"``, or ``"auto"``.
             Automatic scoring uses log loss for targets in ``[0, 1]`` and
             squared error otherwise.
-        max_cv_samples: Subsample above this size before searching. Selection
-            only has to rank candidates, so its cost is bounded; None
-            disables.
+        max_cv_samples: Target subsample size. For two classes, sample in
+            proportion to class counts or use all rows if the expected minority
+            count is below ``cv`` or fewer than two rows would be left out.
+            Set to None to always use all rows.
         random_state: Seed for folds and subsampling.
 
     Returns:
@@ -294,12 +320,13 @@ def select_by_cv(
         )
 
     if max_cv_samples is not None and y.size > max_cv_samples:
-        rng = np.random.default_rng(random_state)
-        keep = rng.choice(y.size, size=max_cv_samples, replace=False)
+        keep = _tuning_rows(y, max_cv_samples, cv, random_state)
         X, y, w = X[keep], y[keep], w[keep]
 
     folds = make_folds(X, y, cv=cv, random_state=random_state)
 
+    # Only scoring uses relative weights. Training may depend on absolute mass.
+    score_weights = w / w.sum()
     best_score = np.inf
     best_params: dict[str, Any] | None = None
     for params in candidates:
@@ -327,8 +354,8 @@ def select_by_cv(
                 logger.debug("fold failed at %s: %s", params, exc)
                 failed = True
                 break
-            total += float(np.sum(w[val_idx] * loss(y[val_idx], pred)))
-            weight_total += float(np.sum(w[val_idx]))
+            total += float(np.sum(score_weights[val_idx] * loss(y[val_idx], pred)))
+            weight_total += float(np.sum(score_weights[val_idx]))
 
         if failed or weight_total <= 0.0:
             continue

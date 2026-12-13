@@ -66,20 +66,18 @@ class SplineCalibrator(BaseCalibrator):
             size or a constant rescaling of observation weights.
         link: ``"logit"`` (default) fits a penalized Bernoulli likelihood:
             log-loss is the proper score for binary labels, and predictions
-            land in ``(0, 1)`` with no clipping. ``"identity"`` fits penalized
+            can round to 0 or 1 at extreme logits. ``"identity"`` fits penalized
             least squares on the probability scale -- a single bounded linear
             solve.
         cv: Number of cross-validation folds. Stratified when ``y`` is binary.
         scoring: Proper scoring rule minimized during automatic selection.
             ``"auto"`` uses log loss for the logit link and squared error for
             the identity link.
-        max_cv_samples: Cap on the number of observations used for
-            *hyperparameter selection*. The final model is always refit on the
-            full sample; this only bounds the cost of the search, which would
-            otherwise fit the grid once per fold over every row (at n=100k
-            that is ~50s against 0.3s for a single fit). Selecting two scalars
-            from a large random subsample costs essentially nothing
-            statistically. Set to ``None`` to search on all of the data.
+        max_cv_samples: Target subsample size for tuning. Binary
+            sampling preserves class proportions. Tuning uses all rows if
+            proportional sampling would leave fewer minority cases than folds
+            or exclude fewer than two rows. This can take longer. Set to
+            ``None`` to always tune on all rows. The final fit uses all rows.
         random_state: Seed for the cross-validation split. Defaults to ``0``
             so that ``fit`` is reproducible: cross-validation here only
             selects a hyperparameter, and a fit that silently returns a
@@ -138,9 +136,8 @@ class SplineCalibrator(BaseCalibrator):
     """
 
     ALPHA_GRID = (0.0, 1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0)
-    # The smallest penalty at which L-BFGS-B still reaches the penalized optimum
-    # on a separated low tail: against CVXPY, intercepts agreed to 0.01 for
-    # alpha >= 1e-5 in every case tried and missed by up to 52 logits at 1e-7.
+    # On the separated low-tail fixture, smaller penalties gave unstable
+    # intercepts. This floor does not guarantee a finite slope under separation.
     LOGIT_ALPHA_FLOOR = 1e-5
     N_KNOTS_GRID = (5, 10, 20)
 
@@ -290,6 +287,16 @@ class SplineCalibrator(BaseCalibrator):
         basis = monotone_spline_basis(
             n_knots=n_knots, degree=self.degree, knots=self.knots
         ).fit(X_fit, sample_weight=fit_weight)
+        # With the basis fixed, equal scores have identical design rows.
+        # Pool their mass so splitting a dominant row cannot hide its leverage.
+        if fit_weight is not None:
+            order = np.argsort(X_fit, kind="stable")
+            X_fit, y_fit, fit_weight = X_fit[order], y_fit[order], fit_weight[order]
+            if np.any(np.diff(X_fit) == 0):
+                # Identity targets may exceed one. Scale before forming y*w.
+                X_fit, y_fit, fit_weight = aggregate_ties(
+                    X_fit, y_fit, fit_weight / fit_weight.sum()
+                )
         intercept, coef = fit_monotone_spline(
             basis.design(X_fit),
             y_fit,
