@@ -289,8 +289,11 @@ class SplineCalibrator(BaseCalibrator):
         ).fit(X_fit, sample_weight=fit_weight)
         # With the basis fixed, equal scores have identical design rows.
         # Pool their mass so splitting a dominant row cannot hide its leverage.
-        if fit_weight is not None and np.unique(X_fit).size < X_fit.size:
-            X_fit, y_fit, fit_weight = aggregate_ties(X_fit, y_fit, fit_weight)
+        if fit_weight is not None:
+            order = np.argsort(X_fit, kind="stable")
+            X_fit, y_fit, fit_weight = X_fit[order], y_fit[order], fit_weight[order]
+            if np.any(np.diff(X_fit) == 0):
+                X_fit, y_fit, fit_weight = aggregate_ties(X_fit, y_fit, fit_weight)
         intercept, coef = fit_monotone_spline(
             basis.design(X_fit),
             y_fit,
