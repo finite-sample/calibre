@@ -1006,8 +1006,8 @@ def fit_monotone_spline(
     # For a large positive logit with y=1, subtracting eta from
     # softplus(eta) loses the small residual a large weight amplifies.
     # Swapping event and non-event negates the logit and preserves the loss.
-    sign = np.where(y > 0.5, -1.0, 1.0)
-    response = np.minimum(y, 1.0 - y)
+    sign = np.where(y > 0.5, -1.0, 1.0) if scale > 1.0 else 1.0
+    response = np.minimum(y, 1.0 - y) if scale > 1.0 else y
 
     def objective(z: np.ndarray) -> tuple[float, np.ndarray]:
         theta, delta = z[0] * intercept_scale, z[1:]
