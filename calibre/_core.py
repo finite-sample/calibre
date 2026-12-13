@@ -999,6 +999,13 @@ def fit_monotone_spline(
             offset = M[anchor]
             M = M - offset
             scale = 1.0 / max(rest, np.finfo(float).eps)
+    elif sample_weight is not None and np.all((y == 0) | (y == 1)):
+        # Several large weights can concentrate nearly all mass on one class.
+        # Give the lighter class unit mass in the whole objective, penalty
+        # included. Sum its weights directly to avoid cancellation.
+        minority = min(float(w[y == 0].sum()), float(w[y == 1].sum()))
+        if minority > 0.0 and w.min() < w.max():
+            scale = 1.0 / max(minority, np.finfo(float).eps)
     target = y[anchor]
     fractional = scale > 1.0 and 0 < target < 1
     intercept_scale = 1.0 / np.sqrt(scale) if fractional else 1.0
@@ -1042,14 +1049,19 @@ def fit_monotone_spline(
     z0 = np.zeros(p + 1)
     z0[0] = float(np.log(base / (1.0 - base))) / intercept_scale
 
-    result = minimize(
-        objective,
-        z0,
-        jac=True,
-        method="L-BFGS-B",
-        bounds=[(None, None)] + [(0.0, None)] * p,
-        options={"maxiter": 5000, "maxls": 50, "ftol": 1e-12, "gtol": 1e-10},
-    )
+    # Retry only an abnormal line search. A larger budget can change
+    # the stopping point even on problems that already converged.
+    for maxls in (20, 50):
+        result = minimize(
+            objective,
+            z0,
+            jac=True,
+            method="L-BFGS-B",
+            bounds=[(None, None)] + [(0.0, None)] * p,
+            options={"maxiter": 5000, "maxls": maxls, "ftol": 1e-12, "gtol": 1e-10},
+        )
+        if result.success or result.status != 2:
+            break
     if not result.success:
         raise RuntimeError(
             f"L-BFGS-B optimization failed (status={result.status}): {result.message}"
