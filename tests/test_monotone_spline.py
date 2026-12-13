@@ -896,7 +896,7 @@ def test_logit_auto_floor_on_a_separated_basis():
     assert cal.alpha_ >= 1e-5
 
 
-def test_logit_auto_intercept_matches_convex_solution():
+def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
     """Compare the selected basis and penalty with an independent convex fit."""
     import cvxpy as cp
 
