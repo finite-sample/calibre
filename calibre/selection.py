@@ -235,9 +235,8 @@ def _tuning_rows(
                 random_state=random_state,
             )
             return np.asarray(keep), "stratified"
-    return np.random.default_rng(random_state).choice(
-        y.size, size=size, replace=False
-    ), "random"
+    draw = np.random.default_rng(random_state).choice(y.size, size=size, replace=False)
+    return draw, "random"
 
 
 def select_by_cv(
