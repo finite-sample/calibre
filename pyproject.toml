@@ -24,7 +24,7 @@ classifiers = [
 dependencies = [
     "numpy>=2.4.6",
     "scipy>=1.15.0",
-    "scikit-learn>=1.6.0",
+    "scikit-learn>=1.10.0",
 ]
 version = "0.14.0"
 
