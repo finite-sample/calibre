@@ -1009,7 +1009,8 @@ def test_splitting_heavy_observation_preserves_fixed_logit_fit():
     np.testing.assert_allclose(single, split, atol=1e-6)
 
 
-def test_two_heavy_events_beat_a_feasible_nonflat_curve():
+@pytest.mark.parametrize("mixed_tie", [False, True])
+def test_two_heavy_events_beat_a_feasible_nonflat_curve(mixed_tie):
     """A successful solve must beat a feasible increasing curve on the same basis."""
     from calibre import SplineCalibrator
 
@@ -1018,6 +1019,10 @@ def test_two_heavy_events_beat_a_feasible_nonflat_curve():
     w = np.ones(x.size)
     w[[200, 380]] = 1e8
     y[[200, 380]] = 1
+    if mixed_tie:
+        x = np.append(x, x[30])
+        y = np.append(y, 1 - y[30])
+        w = np.append(w, 1.0)
     model = SplineCalibrator(n_knots=5, alpha=1e-5).fit(x, y, sample_weight=w)
     design = model.basis_.design(x)
 

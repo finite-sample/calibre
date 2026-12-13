@@ -990,6 +990,7 @@ def fit_monotone_spline(
     # Anchor the intercept at a majority-weight row. The remaining rows
     # then determine the increments. Scale the entire penalized objective
     # together so their gradients do not vanish below the stopping tolerance.
+    gtol = 1e-10
     anchor = int(np.argmax(w))
     offset = np.zeros(p)
     scale = 1.0
@@ -999,15 +1000,15 @@ def fit_monotone_spline(
             offset = M[anchor]
             M = M - offset
             scale = 1.0 / max(rest, np.finfo(float).eps)
-    elif sample_weight is not None and np.all((y == 0) | (y == 1)):
-        # Several large weights can concentrate nearly all mass on one class.
-        # Give the lighter class unit mass in the whole objective, penalty
-        # included. Sum its weights directly to avoid cancellation.
-        minority = min(float(w[y == 0].sum()), float(w[y == 1].sum()))
-        if minority > 0.0 and w.min() < w.max():
+    elif sample_weight is not None and w.min() < w.max():
+        # A step of order minority mass can improve the loss by only its
+        # square. Reserve rescaling for that numerical regime. Pooled ties
+        # contribute fractional mass to both outcomes.
+        minority = min(float(w @ y), float(w @ (1.0 - y)))
+        if 0.0 < minority < np.sqrt(gtol):
             scale = 1.0 / max(minority, np.finfo(float).eps)
     target = y[anchor]
-    fractional = scale > 1.0 and 0 < target < 1
+    fractional = w[anchor] > 0.5 and scale > 1.0 and 0 < target < 1
     intercept_scale = 1.0 / np.sqrt(scale) if fractional else 1.0
 
     # For a large positive logit with y=1, subtracting eta from
@@ -1058,7 +1059,7 @@ def fit_monotone_spline(
             jac=True,
             method="L-BFGS-B",
             bounds=[(None, None)] + [(0.0, None)] * p,
-            options={"maxiter": 5000, "maxls": maxls, "ftol": 1e-12, "gtol": 1e-10},
+            options={"maxiter": 5000, "maxls": maxls, "ftol": 1e-12, "gtol": gtol},
         )
         if result.success or result.status != 2:
             break
