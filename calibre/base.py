@@ -13,6 +13,8 @@ import logging
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
+from .utils.validation import _finite_weight_total
+
 logger = logging.getLogger(__name__)
 
 
@@ -83,7 +85,7 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
         Raises:
             ValueError: If ``sample_weight`` is not one-dimensional, does not
                 have the same shape as ``y``, contains a non-finite or negative
-                value, or has no positive mass.
+                value, or lacks a finite positive total.
         """
         self._reset_fit_state()
         succeeded = False
@@ -100,7 +102,7 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
                     raise ValueError(
                         "sample_weight must contain finite non-negative values"
                     )
-                if not np.any(weight > 0.0):
+                if _finite_weight_total(weight) <= 0.0:
                     raise ValueError(
                         "sample_weight must contain at least one positive weight"
                     )

@@ -19,6 +19,8 @@ from typing import Any
 
 import numpy as np
 
+from .utils.validation import _finite_weight_total
+
 __all__ = [
     "MonotoneSplineBasis",
     "PiecewiseLinear",
@@ -85,7 +87,7 @@ def aggregate_ties(
         raise ValueError(f"sample_weight shape {w.shape} does not match y {y.shape}")
     if not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("sample_weight must contain finite non-negative values")
-    if np.sum(w) <= 0.0:
+    if _finite_weight_total(w) <= 0.0:
         raise ValueError("sample_weight must contain at least one positive weight")
 
     x_unique, inverse = np.unique(x, return_inverse=True)
@@ -148,6 +150,9 @@ def weighted_pava(y: np.ndarray, sample_weight: np.ndarray | None = None) -> np.
         raise ValueError(f"sample_weight shape {w.shape} does not match y {y.shape}")
     if not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("sample_weight must contain finite non-negative values")
+
+    if sample_weight is not None:
+        _finite_weight_total(w)
 
     # Block stacks. means[k] is non-decreasing in k by construction.
     means = np.empty(y.size, dtype=float)
@@ -367,7 +372,7 @@ def nearly_isotonic_path(
         raise ValueError(f"sample_weight shape {w.shape} does not match y {y.shape}")
     if not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("sample_weight must contain finite non-negative values")
-    if np.sum(w) <= 0.0:
+    if _finite_weight_total(w) <= 0.0:
         raise ValueError("sample_weight must contain at least one positive weight")
 
     # Block state. Blocks are consecutive runs; `size` counts original indices so
@@ -851,9 +856,8 @@ def _difference_matrix(p: int) -> Any:
 
     Because the increments are already the first differences of the B-spline
     coefficients, differencing them once more gives a **second**-order penalty on
-    the coefficients. Second order is the right choice: it leaves any straight
-    line unpenalized, so the identity map and the empirical base rate both survive
-    shrinkage. A first-order penalty would instead pull the fit toward flat.
+    the coefficients. Equal increments incur no penalty. With uneven knots,
+    equal increments need not produce a straight line in score space.
 
     Args:
         p: Number of increments.
@@ -902,8 +906,8 @@ def fit_monotone_spline(
             mean, so the same alpha has the same meaning across sample sizes and
             constant rescalings of ``sample_weight``.
         link: ``"logit"`` fits a penalized Bernoulli likelihood, so predictions
-            live in ``(0, 1)`` with no clipping and the objective is the proper
-            score for binary labels. ``"identity"`` fits penalized least
+            can round to 0 or 1 at extreme logits. The objective uses the proper
+            log score for binary labels. ``"identity"`` fits penalized least
             squares on the probability scale, which is a single bounded linear
             solve and is therefore easy to check against an external QP solver.
 
@@ -949,9 +953,10 @@ def fit_monotone_spline(
         raise ValueError(f"sample_weight shape {w.shape} does not match y {y.shape}")
     if not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("sample_weight must contain finite non-negative values")
-    if np.sum(w) <= 0.0:
+    total = _finite_weight_total(w)
+    if total <= 0.0:
         raise ValueError("sample_weight must contain at least one positive weight")
-    w = w / np.sum(w)
+    w = w / total
 
     n, p = M.shape
     D = _difference_matrix(p)
@@ -962,15 +967,15 @@ def fit_monotone_spline(
     if link == "identity":
         sw = np.sqrt(w)
         top = np.column_stack([np.ones(n), M]) * sw[:, None]
-        blocks = [sparse.csr_matrix(top)]
-        rhs = [sw * y]
+        # The design is already dense. An iterative sparse solve can discard
+        # low-mass directions when one observation dominates the objective.
+        A = top
+        b = sw * y
         if alpha > 0 and D.shape[0] > 0:
-            pen = sparse.hstack([sparse.csr_matrix((D.shape[0], 1)), D], format="csr")
-            blocks.append(np.sqrt(alpha) * pen)
-            rhs.append(np.zeros(D.shape[0]))
-        A = sparse.vstack(blocks, format="csr")
-        b = np.concatenate(rhs)
-        result = lsq_linear(A, b, bounds=(lower, upper), lsmr_tol="auto", max_iter=500)
+            penalty = np.column_stack([np.zeros(D.shape[0]), D.toarray()])
+            A = np.vstack([top, np.sqrt(alpha) * penalty])
+            b = np.concatenate([b, np.zeros(D.shape[0])])
+        result = lsq_linear(A, b, bounds=(lower, upper), method="bvls", max_iter=500)
         if not result.success:
             raise RuntimeError(
                 "bounded least-squares optimization failed "
@@ -982,27 +987,60 @@ def fit_monotone_spline(
     # Logit link: penalized Bernoulli negative log-likelihood.
     DtD = (D.T @ D) if D.shape[0] > 0 else sparse.csr_matrix((p, p))
 
+    # Anchor the intercept at a majority-weight row. The remaining rows
+    # then determine the increments. Scale the entire penalized objective
+    # together so their gradients do not vanish below the stopping tolerance.
+    anchor = int(np.argmax(w))
+    offset = np.zeros(p)
+    scale = 1.0
+    if w[anchor] > 0.5:
+        rest = float(w[:anchor].sum() + w[anchor + 1 :].sum())
+        if rest > 0.0:
+            offset = M[anchor]
+            M = M - offset
+            scale = 1.0 / max(rest, np.finfo(float).eps)
+    target = y[anchor]
+    fractional = scale > 1.0 and 0 < target < 1
+    intercept_scale = 1.0 / np.sqrt(scale) if fractional else 1.0
+
+    # For a large positive logit with y=1, subtracting eta from
+    # softplus(eta) loses the small residual a large weight amplifies.
+    # Swapping event and non-event negates the logit and preserves the loss.
+    sign = np.where(y > 0.5, -1.0, 1.0)
+    response = np.minimum(y, 1.0 - y)
+
     def objective(z: np.ndarray) -> tuple[float, np.ndarray]:
-        theta, delta = z[0], z[1:]
+        theta, delta = z[0] * intercept_scale, z[1:]
         eta = theta + M @ delta
-        # logaddexp(0, eta) is log(1 + exp(eta)) without overflow.
-        loss = float(np.sum(w * (np.logaddexp(0.0, eta) - y * eta)))
-        resid = w * (expit(eta) - y)
+        signed = sign * eta
+        terms = np.logaddexp(0.0, signed) - response * signed
+        if fractional:
+            # Subtract the constant minimum loss of the anchor. Otherwise
+            # its entropy alone can trigger the relative stopping criterion.
+            shift = theta - np.log(target / (1.0 - target))
+            if abs(shift) < 0.5:
+                terms[anchor] = np.log1p(target * np.expm1(shift)) - target * shift
+            else:
+                terms[anchor] += target * np.log(target) + (1 - target) * np.log1p(
+                    -target
+                )
+        loss = float(np.sum(w * terms))
+        resid = w * sign * (expit(signed) - response)
         grad = np.empty_like(z)
-        grad[0] = float(resid.sum())
+        grad[0] = float(resid.sum()) * intercept_scale
         grad[1:] = M.T @ resid
         if alpha > 0 and p > 1:
             pen_vec = DtD @ delta
             loss += alpha * float(delta @ pen_vec)
             grad[1:] += 2.0 * alpha * pen_vec
-        return loss, grad
+        return loss * scale, grad * scale
 
     # Start from a flat fit at the base rate; delta = 0 is feasible.
     base = float(
         np.clip(np.average(y, weights=w) if w.sum() > 0 else 0.5, 1e-6, 1 - 1e-6)
     )
     z0 = np.zeros(p + 1)
-    z0[0] = float(np.log(base / (1.0 - base)))
+    z0[0] = float(np.log(base / (1.0 - base))) / intercept_scale
 
     result = minimize(
         objective,
@@ -1017,4 +1055,5 @@ def fit_monotone_spline(
             f"L-BFGS-B optimization failed (status={result.status}): {result.message}"
         )
     z = np.asarray(result.x, dtype=float)
-    return float(z[0]), np.maximum(z[1:], 0.0)
+    delta = np.maximum(z[1:], 0.0)
+    return float(z[0] * intercept_scale - offset @ delta), delta

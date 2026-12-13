@@ -922,3 +922,67 @@ def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
     cp.Problem(cp.Minimize(obj), [d >= 0]).solve(solver=cp.CLARABEL)
 
     assert cal.intercept_ == pytest.approx(float(theta.value), abs=1e-2)
+
+
+@pytest.mark.parametrize("link", ["identity", "logit"])
+def test_dominant_weight_does_not_flatten_other_group(link):
+    """Two ordered group means are feasible and minimize both losses exactly."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0.0], [1.0], [1.0]])
+    intercept, coef = fit_monotone_spline(
+        design,
+        np.array([0.1, 0.7, 0.9]),
+        sample_weight=np.array([1e9, 1.0, 1.0]),
+        alpha=0.0,
+        link=link,
+    )
+    eta = intercept + design @ coef
+    pred = expit(eta) if link == "logit" else eta
+    np.testing.assert_allclose(pred, [0.1, 0.8, 0.8], atol=1e-5)
+
+
+@pytest.mark.parametrize("link", ["identity", "logit"])
+@pytest.mark.parametrize("dominant", [0, 1, 2])
+def test_equal_increments_minimize_weighted_penalized_loss(link, dominant):
+    """On both scales, the exact fit has zero penalty for any positive weights."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0, 0], [1, 0], [1, 1]], dtype=float)
+    y = np.array([0.1, 0.5, 0.9])
+    weights = np.ones(3)
+    weights[dominant] = 1e9
+    intercept, coef = fit_monotone_spline(
+        design, y, sample_weight=weights, alpha=1e-5, link=link
+    )
+    eta = intercept + design @ coef
+    np.testing.assert_allclose(expit(eta) if link == "logit" else eta, y, atol=1e-5)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_binary_logit_preserves_light_group_with_one_heavy_observation(reverse):
+    """A two-level fit must recover both empirical frequencies in either tail."""
+    from scipy.special import expit
+
+    from calibre._core import fit_monotone_spline
+
+    design = np.array([[0], [0], [1], [1]], dtype=float)
+    y = np.array([0.0, 1.0, 0.0, 1.0])
+    weights = np.array([3.0, 1.0, 1.0, 1e8])
+    if reverse:
+        weights = weights[::-1]
+    expected = np.array(
+        [
+            np.average(g, weights=w)
+            for g, w in zip(np.split(y, 2), np.split(weights, 2), strict=True)
+        ]
+    )
+    intercept, coef = fit_monotone_spline(
+        design, y, sample_weight=weights, alpha=0.0, link="logit"
+    )
+    pred = expit(intercept + design @ coef)
+    np.testing.assert_allclose(pred[::2], expected, atol=1e-6)

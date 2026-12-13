@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Binary tuning samples now preserve class proportions. When the expected
+  minority count is smaller than the fold count, tuning uses the full data.
+  This can increase runtime and change the selected smoothing parameters.
+- Fitting and cross-validation reject weights whose sum overflows.
+- Weighted splines retain the influence of smaller observations when a single
+  row dominates. The solver keeps the supplied weight ratios and penalty.
+
 ## [0.15.0] - 2026-12-12
 
 ### Changed
