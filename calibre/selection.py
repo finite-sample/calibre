@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .fit_report import SelectionReport
 from .utils import check_arrays
 from .utils.validation import _finite_weight_total
 
@@ -213,7 +214,7 @@ def _grid_points(param_grid: dict[str, Sequence[Any]]) -> list[dict[str, Any]]:
 
 def _tuning_rows(
     y: np.ndarray, size: int, cv: int, random_state: int | None
-) -> np.ndarray | slice:
+) -> tuple[np.ndarray | slice, str]:
     """Decide whether to subsample before seeing which events a draw retains."""
     from sklearn.model_selection import train_test_split
 
@@ -223,16 +224,20 @@ def _tuning_rows(
         if minority:
             # A proportional sample needs at least one case per fold. Picking
             # only draws that happen to qualify would favor high event rates.
-            if minority * size < cv * y.size or y.size - size < 2:
-                return slice(None)
+            if minority * size < cv * y.size:
+                return slice(None), "rare_class"
+            if y.size - size < 2:
+                return slice(None), "small_remainder"
             keep, _ = train_test_split(
                 np.arange(y.size),
                 train_size=size,
                 stratify=y,
                 random_state=random_state,
             )
-            return np.asarray(keep)
-    return np.random.default_rng(random_state).choice(y.size, size=size, replace=False)
+            return np.asarray(keep), "stratified"
+    return np.random.default_rng(random_state).choice(
+        y.size, size=size, replace=False
+    ), "random"
 
 
 def select_by_cv(
@@ -246,6 +251,7 @@ def select_by_cv(
     scoring: str = "log_loss",
     max_cv_samples: int | None = 20_000,
     random_state: int | None = 0,
+    on_selection: Callable[[SelectionReport], None] | None = None,
 ) -> dict[str, Any]:
     """Choose parameters by cross-validation on a proper scoring rule.
 
@@ -269,6 +275,7 @@ def select_by_cv(
             count is below ``cv`` or fewer than two rows would be left out.
             Set to None to always use all rows.
         random_state: Seed for folds and subsampling.
+        on_selection: Optional callback receiving the completed tuning report.
 
     Returns:
         dict: The winning parameters, ready to pass to ``calibrator_factory``.
@@ -319,14 +326,16 @@ def select_by_cv(
             'scoring="brier" for an unbounded identity-link target'
         )
 
+    sampling = "full"
     if max_cv_samples is not None and y.size > max_cv_samples:
-        keep = _tuning_rows(y, max_cv_samples, cv, random_state)
+        keep, sampling = _tuning_rows(y, max_cv_samples, cv, random_state)
         X, y, w = X[keep], y[keep], w[keep]
 
     folds = make_folds(X, y, cv=cv, random_state=random_state)
 
     # Only scoring uses relative weights. Training may depend on absolute mass.
     score_weights = w / w.sum()
+    n_failed = 0
     best_score = np.inf
     best_params: dict[str, Any] | None = None
     for params in candidates:
@@ -357,7 +366,8 @@ def select_by_cv(
             total += float(np.sum(score_weights[val_idx] * loss(y[val_idx], pred)))
             weight_total += float(np.sum(score_weights[val_idx]))
 
-        if failed or weight_total <= 0.0:
+        if failed or weight_total <= 0.0 or not np.isfinite(total):
+            n_failed += 1
             continue
         score = total / weight_total
         if score < best_score:
@@ -366,6 +376,23 @@ def select_by_cv(
     if best_params is None:
         raise ValueError(
             "every candidate failed to fit; check the data or narrow param_grid"
+        )
+    if on_selection is not None:
+        binary = bool(np.all((y == 0) | (y == 1)))
+        on_selection(
+            SelectionReport(
+                sampling=sampling,
+                max_cv_samples=None if max_cv_samples is None else int(max_cv_samples),
+                n_observations=y.size,
+                n_events=int(np.count_nonzero(y)) if binary else None,
+                requested_folds=int(cv),
+                n_folds=len(folds),
+                scoring=resolved_scoring,
+                best_score=float(best_score),
+                n_candidates=len(candidates),
+                n_failed=n_failed,
+                random_state=None if random_state is None else int(random_state),
+            )
         )
     return best_params
 
@@ -478,6 +505,7 @@ def resolve_auto(
     random_state: int | None = 0,
     minimum_value: float = 0.0,
     sample_weight: np.ndarray | None = None,
+    on_selection: Callable[[SelectionReport], None] | None = None,
 ) -> float:
     """Resolve one parameter that may be a number or ``"auto"``.
 
@@ -497,6 +525,7 @@ def resolve_auto(
         random_state: Seed for folds.
         minimum_value: Smallest permitted numeric value.
         sample_weight: Non-negative per-observation weights used during selection.
+        on_selection: Optional callback receiving the completed tuning report.
 
     Returns:
         float: The resolved value. Callers store it on a trailing-underscore
@@ -533,6 +562,7 @@ def resolve_auto(
             scoring=scoring,
             random_state=random_state,
             sample_weight=sample_weight,
+            on_selection=on_selection,
         )
         return float(best[parameter_name])
 

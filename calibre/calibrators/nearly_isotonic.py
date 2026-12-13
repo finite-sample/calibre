@@ -253,6 +253,7 @@ class NearlyIsotonicCalibrator(BaseCalibrator):
             cv=self.cv,
             scoring=self.scoring,
             random_state=self.random_state,
+            on_selection=self._record_selection,
             sample_weight=sample_weight,
         )
 

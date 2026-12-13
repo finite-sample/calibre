@@ -372,6 +372,7 @@ class SplineCalibrator(BaseCalibrator):
             scoring=scoring,
             max_cv_samples=self.max_cv_samples,
             random_state=self.random_state,
+            on_selection=self._record_selection,
         )
         return int(best["n_knots"]), float(best["alpha"])
 

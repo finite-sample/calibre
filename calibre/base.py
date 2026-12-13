@@ -13,7 +13,8 @@ import logging
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-from .utils.validation import _finite_weight_total
+from .fit_report import SelectionReport, _fit_report
+from .utils.validation import _finite_weight_total, check_fitted
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,9 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
             self._fit_data_weight = (
                 None if weight is None else np.asarray(weight, dtype=float).ravel()
             )
+            self.fit_report_ = _fit_report(
+                self, self._fit_data_y, self._fit_data_weight, self._selection
+            )
             self._is_fitted = True
             self._run_diagnostics()
             succeeded = True
@@ -123,6 +127,25 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
                 self._reset_fit_state()
 
         return self
+
+    def __str__(self) -> str:
+        """Display the fitted sample or the estimator settings before fitting."""
+        report = getattr(self, "fit_report_", None)
+        return str(report) if report is not None else repr(self)
+
+    def summary(self) -> str:
+        """Summarize the fitted sample, weights and tuning decisions.
+
+        Returns:
+            str: Details from the most recent successful fit. Use
+                ``fit_report_.to_dict()`` for machine-readable fields.
+        """
+        check_fitted(self, ["fit_report_"])
+        return self.fit_report_.summary()
+
+    def _record_selection(self, selection: SelectionReport) -> None:
+        """Capture the actual tuning sample, including unseeded draws."""
+        self._selection = selection
 
     def _reset_fit_state(self) -> None:
         """Remove learned state before fitting or after a failed refit."""
@@ -133,6 +156,7 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
         self._fit_data_X = None
         self._fit_data_y = None
         self._fit_data_weight = None
+        self._selection: SelectionReport | None = None
         self._is_fitted = False
 
     def __sklearn_is_fitted__(self) -> bool:
