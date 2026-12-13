@@ -146,7 +146,7 @@ def _sklearn_platt(
         p = np.clip(p, eps, 1.0 - eps)
         return np.log(p) - np.log1p(-p)
 
-    model = LogisticRegression(C=1e10, solver="lbfgs", max_iter=1000)
+    model = LogisticRegression(alpha=1e-10, solver="lbfgs", max_iter=1000)
     model.fit(logit(fit_scores).reshape(-1, 1), fit_labels)
     return np.asarray(
         model.predict_proba(logit(test_scores).reshape(-1, 1))[:, 1], dtype=float

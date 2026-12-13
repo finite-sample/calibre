@@ -7,7 +7,8 @@
 [![Documentation](https://img.shields.io/badge/docs-stable-green.svg)](https://finite-sample.github.io/calibre/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**Probability calibration that doesn't flatten your scores.**
+Use calibre to calibrate binary classifier probabilities in Python when you
+need to rank cases or choose a decision threshold.
 
 Your classifier's probabilities are usually wrong — a model that says "80%" may be
 right 60% of the time. Isotonic regression is the standard fix, and it works, but it
@@ -32,7 +33,7 @@ pip install 'calibre[plots]'  # adds matplotlib for calibre.plots
 Python 3.12+. Depends on numpy, scipy and scikit-learn. matplotlib is
 optional and imported only when you use `calibre.plots`.
 
-## The problem, in 20 lines
+## How many ties does isotonic regression create?
 
 ```python
 import numpy as np
@@ -54,15 +55,20 @@ s_fit, s_test, y_fit, y_test = train_test_split(
 isotonic = IsotonicCalibrator().fit(s_fit, y_fit)
 centered = CenteredIsotonicCalibrator().fit(s_fit, y_fit)
 
-print("distinct values, isotonic:", len(np.unique(isotonic.transform(s_test))))
-print("distinct values, calibre: ", len(np.unique(centered.transform(s_test))))
-# > distinct values, isotonic: 82
-# > distinct values, calibre:  1863
+for method, fit in [("isotonic", isotonic), ("centered", centered)]:
+    p = fit.transform(s_test)
+    brier = np.mean((p - y_test) ** 2)
+    print(method, len(np.unique(p)), f"{brier:.5f}")
+# > isotonic 82 0.15097
+# > centered 1863 0.15038
 ```
 
-This example measures prediction granularity, not calibration quality or risk
-discrimination. More distinct values need not be more informative; compare proper
-scores and ranking on labels that neither fit has seen.
+The first number counts distinct predictions. The second is the Brier score,
+the average squared difference between a probability and the observed outcome
+(0 or 1). Lower is better. On this split, centered isotonic produces far fewer
+ties while the two methods have similar Brier scores. To compare methods on
+your own data, reserve a test set that neither the classifier nor the
+calibrators saw during fitting.
 
 ## Which calibrator should I use?
 
