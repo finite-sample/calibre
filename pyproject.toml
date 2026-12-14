@@ -26,7 +26,7 @@ dependencies = [
     "scipy>=1.15.0",
     "scikit-learn>=1.10.0",
 ]
-version = "0.15.1"
+version = "0.15.2"
 
 [project.optional-dependencies]
 # Drawing only. calibre.plots imports matplotlib lazily, so the core package

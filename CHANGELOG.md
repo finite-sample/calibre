@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.15.1] - 2026-12-13
+## [0.15.2] - 2026-12-13
+
+### Added
+
+- All seven calibrators and the evaluation result objects support a short printed
+  report, a detailed `summary()`, and a `to_dict()` export. Fit reports show
+  how many observations entered tuning, how events were distributed across
+  folds, and how concentrated the observation weights were.
 
 ### Fixed
 
