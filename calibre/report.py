@@ -141,6 +141,10 @@ class CalibrationReport:
             ]
         return "\n".join(lines)
 
+    def summary(self) -> str:
+        """Return the held-out calibration diagnostics and any intervals."""
+        return str(self)
+
     def __repr__(self) -> str:
         """Return the same text as :meth:`__str__`, so it reads well in a REPL."""
         return self.__str__()

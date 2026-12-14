@@ -219,6 +219,7 @@ def test_selection_helpers_use_descriptive_names_and_keyword_only_controls():
         "scoring",
         "max_cv_samples",
         "random_state",
+        "on_selection",
     ]
     assert _parameter_names(cross_val_calibrate) == [
         "calibrator",
@@ -240,6 +241,7 @@ def test_selection_helpers_use_descriptive_names_and_keyword_only_controls():
         "random_state",
         "minimum_value",
         "sample_weight",
+        "on_selection",
     ]
 
     for function, first_optional in (

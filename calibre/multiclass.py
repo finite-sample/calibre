@@ -36,6 +36,7 @@ from __future__ import annotations
 import numpy as np
 
 from .evaluation import ReliabilityDiagram, corp_reliability, score_decomposition
+from .fit_report import FitReportingMixin
 from .metrics import debiased_calibration_error, sweep_calibration_error
 
 __all__ = [
@@ -414,7 +415,7 @@ def classwise_reliability(
     ]
 
 
-class TemperatureScaler:
+class TemperatureScaler(FitReportingMixin):
     """Divide the logits by one fitted constant.
 
     The strongest method available when miscalibration is global: on synthetic
@@ -518,6 +519,8 @@ class TemperatureScaler:
         """
         from scipy.optimize import minimize_scalar
 
+        for name in ("temperature_", "n_features_in_", "fit_report_"):
+            vars(self).pop(name, None)
         if self.max_log_temperature <= 0:
             raise ValueError(
                 f"max_log_temperature must be positive, got {self.max_log_temperature}"
@@ -534,7 +537,12 @@ class TemperatureScaler:
         best = minimize_scalar(nll, bounds=(-bound, bound), method="bounded")
         self.temperature_ = float(np.exp(best.x))
         self.n_features_in_ = X.shape[1]
+        self.fit_report_ = self._make_fit_report(y, n_classes=X.shape[1])
         return self
+
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {"temperature": self.temperature_}
 
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Apply the fitted temperature.

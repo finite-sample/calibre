@@ -7,14 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-13
+
+### Added
+
+- All seven calibrators and the evaluation result objects support a short printed
+  report, a detailed `summary()`, and a `to_dict()` export. Fit reports show
+  how many observations entered tuning, how events were distributed across
+  folds, and how concentrated the observation weights were.
+
 ### Fixed
 
 - Binary tuning samples now preserve class proportions. When the expected
   minority count is smaller than the fold count, tuning uses the full data.
   This can increase runtime and change the selected smoothing parameters.
+  In a 100,000-row example with five events, the old 20,000-row draw kept
+  one event and raised. Tuning now uses all five and matches uncapped tuning.
 - Fitting and cross-validation reject weights whose sum overflows.
-- Weighted splines retain the influence of smaller observations when a single
-  row dominates. The solver keeps the supplied weight ratios and penalty.
+- Weighted spline fits now account for smaller weights when one score carries
+  most of the weight. Splitting a heavy row into identical copies preserves
+  its influence in the solver. No weights are trimmed. In a two-group
+  test with one weight of a billion, both links now recover the second
+  group's mean of 0.8. The previous estimates were about 0.1.
+- The identity link uses a direct bounded least-squares solver. Even with
+  equal weights, predictions can change slightly. In six 400-row examples
+  the largest absolute change was 0.0000011.
+- With multiple large weights on one class, the logit solver rescales the
+  loss and penalty together. This can correct near-constant predictions.
+  A regression test checks the loss against an explicit feasible curve.
 
 ## [0.15.0] - 2026-12-12
 
