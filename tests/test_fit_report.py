@@ -64,6 +64,17 @@ def test_summary_explains_tuning(events, sampling, size, used, folds):
     assert not hasattr(m, "fit_report_")
 
 
+def test_tuning_report_with_random_state_object():
+    x = np.linspace(0, 1, 20)
+    y = np.arange(20) % 2
+    seeded = SplineCalibrator(random_state=0).fit(x, y)
+    rng = np.random.RandomState(0)
+    fitted = SplineCalibrator(random_state=rng).fit(x, y)
+    np.testing.assert_allclose(fitted.transform(x), seeded.transform(x))
+    assert fitted.fit_report_.selection.random_state is None
+    assert seeded.fit_report_.selection.random_state == 0
+
+
 def test_nearly_isotonic_refit_and_continuous_targets():
     x = np.linspace(0, 1, 50)
     m = NearlyIsotonicCalibrator(lam="auto").fit(x, x)
