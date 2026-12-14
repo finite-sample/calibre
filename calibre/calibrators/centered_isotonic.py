@@ -131,6 +131,13 @@ class CenteredIsotonicCalibrator(BaseCalibrator):
         self.calibration_curve_ = PiecewiseLinear(x_centroid, y_centroid)
         self.n_features_in_ = 1
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {
+            "centers": int(self.calibration_curve_.x.size),
+            "clip_output": self.clip_output,
+        }
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Map scores through the fitted calibration curve.
 

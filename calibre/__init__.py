@@ -52,6 +52,7 @@ from .evaluation import (
     corp_reliability,
     score_decomposition,
 )
+from .fit_report import FitReport, Reportable, SelectionReport
 
 # Import all metrics functions directly for convenient access
 from .metrics import (
@@ -99,10 +100,13 @@ __all__ = [
     "DecisionReport",
     "DecisionSelection",
     "DecisionTask",
+    "FitReport",
     "IsotonicCalibrator",
     "MonotonicMixin",
     "NearlyIsotonicCalibrator",
     "RelaxedPAVACalibrator",
+    "Reportable",
+    "SelectionReport",
     "SplineCalibrator",
     "TemperatureScaler",
     # Metrics functions

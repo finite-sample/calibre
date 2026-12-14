@@ -617,6 +617,7 @@ def test_proportional_tuning_sample_at_fold_boundary():
 
     y = (np.arange(1000) < 50).astype(float)
     for seed in range(5):
-        keep = _tuning_rows(y, 100, 5, seed)
+        keep, sampling = _tuning_rows(y, 100, 5, seed)
+        assert sampling == "stratified"
         assert len(np.unique(keep)) == 100
         assert y[keep].sum() == 5

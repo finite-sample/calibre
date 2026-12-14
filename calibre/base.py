@@ -13,12 +13,13 @@ import logging
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
+from .fit_report import FitReportingMixin, SelectionReport
 from .utils.validation import _finite_weight_total
 
 logger = logging.getLogger(__name__)
 
 
-class BaseCalibrator(BaseEstimator, TransformerMixin):
+class BaseCalibrator(FitReportingMixin, BaseEstimator, TransformerMixin):
     """Base class for all calibrators.
 
     All calibrator classes should inherit from this base class to ensure
@@ -115,6 +116,9 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
             self._fit_data_weight = (
                 None if weight is None else np.asarray(weight, dtype=float).ravel()
             )
+            self.fit_report_ = self._make_fit_report(
+                self._fit_data_y, self._fit_data_weight, self._selection
+            )
             self._is_fitted = True
             self._run_diagnostics()
             succeeded = True
@@ -123,6 +127,10 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
                 self._reset_fit_state()
 
         return self
+
+    def _record_selection(self, selection: SelectionReport) -> None:
+        """Capture the actual tuning sample, including unseeded draws."""
+        self._selection = selection
 
     def _reset_fit_state(self) -> None:
         """Remove learned state before fitting or after a failed refit."""
@@ -133,6 +141,7 @@ class BaseCalibrator(BaseEstimator, TransformerMixin):
         self._fit_data_X = None
         self._fit_data_y = None
         self._fit_data_weight = None
+        self._selection: SelectionReport | None = None
         self._is_fitted = False
 
     def __sklearn_is_fitted__(self) -> bool:

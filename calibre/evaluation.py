@@ -238,6 +238,21 @@ class ReliabilityDiagram:
 
         return plot_reliability_diagram(self, **kwargs)
 
+    def summary(self) -> str:
+        """Describe how the reliability diagram pools distinct scores."""
+        return (
+            f"{self.prediction_values.size:,} distinct forecasts pooled into "
+            f"{np.unique(self.event_probabilities).size:,} event rates."
+        )
+
+    def to_dict(self) -> dict[str, list[float]]:
+        """Export forecast values, fitted probabilities and weights in score order."""
+        return {
+            "prediction_values": self.prediction_values.tolist(),
+            "event_probabilities": self.event_probabilities.tolist(),
+            "prediction_weights": self.prediction_weights.tolist(),
+        }
+
     def __repr__(self) -> str:
         """Return a short summary of the diagram."""
         return (

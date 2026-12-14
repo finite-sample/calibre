@@ -139,6 +139,10 @@ class RelaxedPAVACalibrator(BaseCalibrator):
         self.calibration_curve_ = PiecewiseLinear(x_unique, fitted)
         self.n_features_in_ = 1
 
+    def _report_parameters(self) -> dict[str, float | int | str]:
+        """Return fitted settings for the shared report."""
+        return {"min_increment": self.min_increment_}
+
     def transform(self, X: np.ndarray) -> np.ndarray:
         """Map scores through the fitted calibration curve.
 
