@@ -390,7 +390,11 @@ def select_by_cv(
                 best_score=float(best_score),
                 n_candidates=len(candidates),
                 n_failed=n_failed,
-                random_state=None if random_state is None else int(random_state),
+                random_state=(
+                    int(random_state)
+                    if isinstance(random_state, (int, np.integer))
+                    else None
+                ),
             )
         )
     return best_params
