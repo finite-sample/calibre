@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "calibre"
-description = "Calibrate classifier probabilities in Python without collapsing distinct scores into ties; Brier and ECE checks"
+description = "Calibrate classifier probabilities in Python while keeping more distinct scores than isotonic regression; Brier and ECE checks"
 readme = "README.md"
 authors = [
     {name = "Gaurav Sood"}
