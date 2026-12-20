@@ -1,4 +1,6 @@
+<!-- py-canon:title:start -->
 # calibre: probability calibration without flattening your scores
+<!-- py-canon:title:end -->
 
 [![PyPI version](https://img.shields.io/pypi/v/calibre.svg)](https://pypi.org/project/calibre/)
 [![Python](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
