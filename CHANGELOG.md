@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-19
+
+### Changed
+
+- PyPI metadata describes the package by its task: a new summary, keywords,
+  audience classifiers and a Changelog link.
+- The documentation home page's title is the README heading.
+
+No code changed; every calibrator returns what it did in 0.15.2.
+
 ## [0.15.2] - 2026-12-13
 
 ### Added
