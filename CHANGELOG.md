@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.4] - 2026-12-20
+
+### Fixed
+
+- Preserve the original ranking when the original score breaks ties on a
+  flat stretch of a monotone spline. Rounding could put a lower score ahead
+  of a higher one and change who made a selection cutoff.
+- Use SciPy's weighted isotonic regression to pool adjacent scores. In
+  centered isotonic regression, groups with success rates of 1/2 and 14/28
+  could round to different values. The fitted curve now passes through one
+  center for these groups, which can change predictions between centers.
+  Public calibrators still ignore zero-weight observations.
+
 ## [0.15.3] - 2026-12-19
 
 ### Changed
