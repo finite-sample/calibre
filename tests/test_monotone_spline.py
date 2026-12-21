@@ -917,9 +917,13 @@ def test_logit_auto_selection_is_well_posed_under_low_tail_separation():
     theta = cp.Variable()
     d = cp.Variable(p)
     eta = theta + M @ d
-    obj = cp.sum(cp.logistic(eta) - cp.multiply(y, eta)) / n
-    obj = obj + cal.alpha_ * cp.sum_squares(cp.diff(d))
-    cp.Problem(cp.Minimize(obj), [d >= 0]).solve(solver=cp.CLARABEL)
+    # For y=1, softplus(-eta) avoids subtracting eta from softplus(eta).
+    # Scale both terms by n to keep the loss coefficients at unit scale.
+    loss = cp.sum(cp.logistic(cp.multiply(1 - 2 * y, eta)))
+    obj = loss + n * cal.alpha_ * cp.sum_squares(cp.diff(d))
+    problem = cp.Problem(cp.Minimize(obj), [d >= 0])
+    problem.solve(solver=cp.CLARABEL)
+    assert problem.status == cp.OPTIMAL
 
     assert cal.intercept_ == pytest.approx(float(theta.value), abs=1e-2)
 
