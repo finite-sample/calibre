@@ -1063,3 +1063,21 @@ def test_tied_identity_targets_preserve_finite_weight_rescaling():
     with np.errstate(over="raise"):
         fitted = model.fit(x, y, sample_weight=np.full_like(x, 1e307))
     np.testing.assert_allclose(fitted.transform(x), y, atol=1e-10)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_flat_spline_preserves_ranking_with_original_score_as_tiebreaker(seed):
+    """Rounding on a plateau must not decide who clears a capacity cutoff."""
+    from calibre import SplineCalibrator
+
+    rng = np.random.default_rng(seed)
+    s = rng.uniform(0.0, 1.0, 2000)
+    p = np.clip(s + 0.25 * np.sin(2 * np.pi * s), 0.01, 0.99)
+    cal = SplineCalibrator().fit(s, rng.binomial(1, p))
+
+    x = rng.uniform(0.0, 1.0, 2000)
+    fitted = cal.transform(x)
+    order = np.argsort(x)
+    assert np.all(np.diff(fitted[order]) >= 0.0)
+    np.testing.assert_array_equal(cal.transform(x[order]), fitted[order])
+    np.testing.assert_array_equal(np.lexsort((-x, -fitted)), np.argsort(-x))

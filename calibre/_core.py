@@ -797,7 +797,11 @@ class MonotoneSplineBasis:
         B = self.transformer_.transform(x)
         # I_k = sum_{j >= k} B_j, then drop the constant k = 0 column.
         ispline = np.cumsum(B[:, ::-1], axis=1)[:, ::-1]
-        return np.ascontiguousarray(ispline[:, 1:])
+        # B-spline rows sum to one. Before the first nonzero basis function,
+        # each tail contains the whole row. Roundoff there can reorder ties.
+        tails = ispline[:, 1:]
+        tails[np.cumsum(B[:, :-1], axis=1) == 0.0] = 1.0
+        return np.ascontiguousarray(tails)
 
 
 def monotone_spline_basis(
