@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from calibre._core import shift_to_pava
+from calibre._core import shift_to_pava, weighted_pava
 
 
 def _cvx_projection(
@@ -59,3 +59,9 @@ def test_shift_to_pava_matches_oracle_with_local_bounds():
     assert np.all(np.diff(got) >= bound - 1e-12)
     np.testing.assert_allclose(got, expected, rtol=0, atol=1e-8)
     assert got_objective == pytest.approx(expected_objective, abs=1e-9)
+
+
+@pytest.mark.parametrize("weight", [0.0, -1.0, np.inf, np.nan])
+def test_projection_requires_positive_mass_after_pooling(weight: float) -> None:
+    with pytest.raises(ValueError, match="finite positive"):
+        weighted_pava(np.array([1.0, 0.0]), np.array([weight, 1.0]))

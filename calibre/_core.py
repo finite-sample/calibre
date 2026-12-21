@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from scipy.optimize import isotonic_regression
 
 from .utils.validation import _finite_weight_total
 
@@ -116,20 +117,20 @@ def weighted_pava(y: np.ndarray, sample_weight: np.ndarray | None = None) -> np.
     .. math::
         \min_{z_1 \le \cdots \le z_n} \sum_i w_i (y_i - z_i)^2
 
-    by the classical stack algorithm: push each point as its own block, then
-    merge backwards into weighted means while the last two blocks violate the
-    ordering.
+    using SciPy's pool-adjacent-violators algorithm. Callers pool tied
+    scores and drop zero-mass groups in ``aggregate_ties`` first. A score
+    with no weight must not become an interpolation knot.
 
     Args:
         y: Target values, in the order the monotonicity constraint applies to.
-        sample_weight: Non-negative weights. Defaults to 1.
+        sample_weight: Positive, finite weights. Defaults to 1.
 
     Returns:
         ndarray of shape (n_samples,): Fitted values, non-decreasing, one per
             input element.
 
     Raises:
-        ValueError: If ``y`` is empty, shapes disagree, or any weight is negative.
+        ValueError: If ``y`` is empty, shapes disagree, or weights are invalid.
 
     Examples:
         >>> import numpy as np
@@ -141,47 +142,18 @@ def weighted_pava(y: np.ndarray, sample_weight: np.ndarray | None = None) -> np.
     y = np.asarray(y, dtype=float).ravel()
     if y.size == 0:
         raise ValueError("y must not be empty")
-    w = (
-        np.ones_like(y)
-        if sample_weight is None
-        else np.asarray(sample_weight, dtype=float).ravel()
-    )
-    if w.shape != y.shape:
-        raise ValueError(f"sample_weight shape {w.shape} does not match y {y.shape}")
-    if not np.all(np.isfinite(w)) or np.any(w < 0.0):
-        raise ValueError("sample_weight must contain finite non-negative values")
-
+    weights = None
     if sample_weight is not None:
-        _finite_weight_total(w)
+        weights = np.asarray(sample_weight, dtype=float).ravel()
+        if weights.shape != y.shape:
+            raise ValueError(
+                f"sample_weight shape {weights.shape} does not match y {y.shape}"
+            )
+        if not np.all(np.isfinite(weights)) or np.any(weights <= 0.0):
+            raise ValueError("sample_weight must contain finite positive values")
+        _finite_weight_total(weights)
 
-    # Block stacks. means[k] is non-decreasing in k by construction.
-    means = np.empty(y.size, dtype=float)
-    weights = np.empty(y.size, dtype=float)
-    counts = np.empty(y.size, dtype=np.intp)
-    top = 0
-
-    for i in range(y.size):
-        means[top] = y[i]
-        weights[top] = w[i]
-        counts[top] = 1
-        top += 1
-
-        while top > 1 and means[top - 2] > means[top - 1]:
-            w_merged = weights[top - 2] + weights[top - 1]
-            if w_merged > 0.0:
-                means[top - 2] = (
-                    weights[top - 2] * means[top - 2]
-                    + weights[top - 1] * means[top - 1]
-                ) / w_merged
-            else:
-                # Both blocks carry zero weight: the objective is indifferent, so
-                # take the unweighted mean to keep the result well defined.
-                means[top - 2] = 0.5 * (means[top - 2] + means[top - 1])
-            weights[top - 2] = w_merged
-            counts[top - 2] += counts[top - 1]
-            top -= 1
-
-    return np.repeat(means[:top], counts[:top])
+    return np.asarray(isotonic_regression(y, weights=weights).x)
 
 
 def monotone_projection(
@@ -194,7 +166,7 @@ def monotone_projection(
 
     Args:
         y: Values to project.
-        sample_weight: Non-negative weights. Defaults to 1.
+        sample_weight: Positive, finite weights. Defaults to 1.
 
     Returns:
         ndarray of shape (n_samples,): The closest non-decreasing sequence in
@@ -233,7 +205,7 @@ def shift_to_pava(
 
     Args:
         y: Target values in constraint order.
-        sample_weight: Non-negative weights. Defaults to 1.
+        sample_weight: Positive, finite weights. Defaults to 1.
         L: Lower bound on each of the ``n - 1`` increments. A scalar is broadcast.
 
     Returns:
@@ -825,7 +797,11 @@ class MonotoneSplineBasis:
         B = self.transformer_.transform(x)
         # I_k = sum_{j >= k} B_j, then drop the constant k = 0 column.
         ispline = np.cumsum(B[:, ::-1], axis=1)[:, ::-1]
-        return np.ascontiguousarray(ispline[:, 1:])
+        # B-spline rows sum to one. Before the first nonzero basis function,
+        # each tail contains the whole row. Roundoff there can reorder ties.
+        tails = ispline[:, 1:]
+        tails[np.cumsum(B[:, :-1], axis=1) == 0.0] = 1.0
+        return np.ascontiguousarray(tails)
 
 
 def monotone_spline_basis(

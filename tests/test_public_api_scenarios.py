@@ -693,3 +693,13 @@ def test_decision_workflow_values_calibrated_distinctions(exact_binary_calibrati
         n_resamples=0,
     )
     assert evaluated.differences[selected.selected] == pytest.approx(0.08)
+
+
+def test_centered_half_rate_blocks_have_one_centroid() -> None:
+    # Between the endpoints, both decreasing runs pool to exactly one half
+    # (1/2 and 14/28). A spurious split creates two interpolation knots.
+    y = np.r_[0, 1, 0, np.ones(14), np.zeros(14), 1]
+    x = np.linspace(0.0, 1.0, y.size)
+    fitted = CenteredIsotonicCalibrator().fit(x, y)
+    # The three knots are (0, 0), (0.5, 0.5), and (1, 1).
+    np.testing.assert_allclose(fitted.transform(x), x, rtol=0, atol=1e-14)
