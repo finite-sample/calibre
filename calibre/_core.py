@@ -375,12 +375,13 @@ def nearly_isotonic_path(
     if _finite_weight_total(w) <= 0.0:
         raise ValueError("sample_weight must contain at least one positive weight")
 
-    # Block state. Blocks are consecutive runs; `size` counts original indices so
-    # the result can be expanded at the end.
-    beta = y.copy()  # current value of each block
-    block_w = w.copy()  # total weight of each block
-    size = np.ones(n, dtype=np.intp)
-    n_blocks = n
+    # Equal neighbors have already met at lambda zero. The path below only
+    # considers future collisions, so each such run must drift as one block.
+    starts = np.r_[0, np.flatnonzero(y[1:] != y[:-1]) + 1]
+    beta = y[starts]
+    block_w = np.add.reduceat(w, starts)
+    size = np.diff(np.r_[starts, n])
+    n_blocks = starts.size
 
     path: list[tuple[float, int]] = [(0.0, n_blocks)]
     lam_curr = 0.0
