@@ -381,3 +381,23 @@ def test_direct_selection_rejects_missing_validation_ids(missing):
     validation = report([0, 1], {"p": [0.2, 0.8]})
     with pytest.raises(ValueError, match="case_ids cannot be missing"):
         DecisionSelection("model", validation, frozenset([missing, "validation-1"]))
+
+
+@pytest.mark.parametrize(
+    ("fraction", "slots"),
+    [
+        (0.29, 29),
+        (0.57, 57),
+        (np.nextafter(0.29, 0.0), 28),
+        (0.299, 29),
+        (np.nextafter(0.05, 0.0), 4),
+    ],
+)
+def test_capacity_at_and_below_integer_boundaries(fraction, slots):
+    result = report(
+        np.ones(100),
+        {"p": np.arange(100)},
+        task=DecisionTask(fraction=fraction),
+        policies={"model": DecisionPolicy(prediction="p", rule="rank")},
+    )
+    assert result.action_rates["model"] == slots / 100
