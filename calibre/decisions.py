@@ -27,7 +27,8 @@ class DecisionTask:
         benefit: Value of selecting a positive outcome; strictly positive.
         cost: Cost per selected case, including negative outcomes.
         capacity: Integer slots, or None for a probability threshold task.
-        fraction: Fraction of cases to select, rounded down to integer slots.
+        fraction: Select the largest integer number of slots whose share of
+            cases is at most this fraction, comparing shares as floats.
             Cannot be combined with capacity. None means no fraction constraint.
     """
 
@@ -254,11 +255,17 @@ def _actions(
         if np.any((scores < 0) | (scores > 1)):
             raise ValueError("threshold predictions must be probabilities in [0, 1]")
         return (scores > task.cost / task.benefit).astype(float)
-    slots = (
-        int(task.capacity)
-        if task.capacity is not None
-        else int(np.floor(n * (task.fraction or 0.0)))
-    )
+    if task.capacity is not None:
+        slots = int(task.capacity)
+    else:
+        fraction = float(task.fraction or 0.0)
+        slots = int(n * fraction)
+        # Multiplication can round across a boundary in either direction.
+        # Compare shares directly so k / n selects k even for 29 / 100.
+        if (slots + 1) / n <= fraction:
+            slots += 1
+        elif slots / n > fraction:
+            slots -= 1
     if slots > n:
         raise ValueError("capacity exceeds the number of cases")
     secondary = np.zeros(n)
