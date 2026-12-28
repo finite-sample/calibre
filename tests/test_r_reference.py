@@ -492,9 +492,8 @@ def test_monotone_spline_log_loss_matches_scam(name):
     p = np.clip(fitted, 1e-12, 1 - 1e-12)
     ours = float(-np.mean(y * np.log(p) + (1 - y) * np.log1p(-p)))
 
-    assert ours < reference_loss * 1.05, (
-        f"{name}: log-loss {ours:.6f} vs scam {reference_loss:.6f}"
-    )
+    message = f"{name}: log-loss {ours:.6f} vs scam {reference_loss:.6f}"
+    assert ours < reference_loss * 1.05, message
 
 
 # --------------------------------------------------------------------------- #
@@ -557,9 +556,9 @@ def test_corp_brier_decomposition_matches_reliabilitydiag(name):
         ("discrimination", "discrimination"),
         ("uncertainty", "uncertainty"),
     ):
-        assert ours[ours_key] == pytest.approx(_scalar(reference[r_key]), abs=1e-12), (
-            f"{name}: {ours_key} differs from reliabilitydiag"
-        )
+        expected = pytest.approx(_scalar(reference[r_key]), abs=1e-12)
+        message = f"{name}: {ours_key} differs from reliabilitydiag"
+        assert ours[ours_key] == expected, message
 
 
 @pytest.mark.parametrize("weight", [None, np.array([1.0, 3.0, 2.0, 1.0, 1.0])])
