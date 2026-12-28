@@ -560,3 +560,18 @@ def test_corp_brier_decomposition_matches_reliabilitydiag(name):
         assert ours[ours_key] == pytest.approx(_scalar(reference[r_key]), abs=1e-12), (
             f"{name}: {ours_key} differs from reliabilitydiag"
         )
+
+
+@pytest.mark.parametrize("weight", [None, np.array([1.0, 3.0, 2.0, 1.0, 1.0])])
+def test_nearly_isotonic_keeps_adjacent_equal_targets_together(weight):
+    """Equal responses at distinct scores meet at zero penalty."""
+    from calibre import NearlyIsotonicCalibrator
+
+    x = np.arange(5, dtype=float)
+    y = np.array([1.0, 1.0, 0.0, 0.0, 1.0])
+    for lam in (0.1, 0.75, 2.0):
+        expected = _cvx_neariso(y, lam, weight)
+        got = NearlyIsotonicCalibrator(lam=lam).fit_transform(
+            x, y, sample_weight=weight
+        )
+        np.testing.assert_allclose(got, expected, rtol=0, atol=1e-6)

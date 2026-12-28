@@ -93,11 +93,8 @@ of [0.0003, 0.0025] and 22 of 30 seeds. Logistic regression is already close to
 calibrated there and the test sample has ~228 rows, so isotonic's pooling costs
 more than it buys. Calibrating is not free, and the benchmark says so.
 
-Also visible: `NearlyIsotonicCalibrator` at its defaults is close to plain
-isotonic on these designs — roughly as many distinct values as isotonic — so its defaults are
-not exercising what it exists for. That is documented on the class rather than
-papered over with a new default: its resolution frontier is dominated by CIR,
-which reaches more distinct values at a better score.
+The archived nearly isotonic results predate the correction for equal adjacent
+targets. Recompute those rows before comparing the current solver with CIR.
 
 ## Adding a dataset
 
