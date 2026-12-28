@@ -2,8 +2,8 @@ Performance Benchmarks
 ======================
 
 Every number on this page is produced by :mod:`benchmarks`, whose results are
-committed to the repository. ``python -m benchmarks.run`` reproduces them, and
-the docs build reads the committed CSVs rather than re-running anything.
+committed to the repository. The nearly isotonic results predate the correction
+for adjacent equal targets. Rerunning the benchmark can change those estimates.
 
 The design
 ----------
@@ -109,15 +109,10 @@ benchmark.
   Brier, interval [0.0003, 0.0025], on 22 of 30 seeds. Logistic regression is
   already close to calibrated there and the test sample has about 228 rows, so
   pooling costs more than it buys.
-- **``NearlyIsotonicCalibrator``** at its defaults is close to plain isotonic on
-  these designs — 52 distinct values against 49. Its resolution frontier is
-  dominated by centered isotonic regression, which reaches more distinct values at
-  a better score, so no default was invented to hide this. See the class docstring.
 
-``nonmonotone`` was built expecting calibre to lose, since no monotone calibrator
-can express a non-monotone truth. It did not: :class:`~calibre.SplineCalibrator`
-scores 0.2156 against Platt's 0.2224, because the parametric methods cannot follow
-the dip either and give up more. That is what measuring is for.
+On ``nonmonotone``, :class:`~calibre.SplineCalibrator` scores 0.2156 against
+Platt's 0.2224. Neither can follow the dip, so this comparison does not
+measure the cost of imposing monotonicity.
 
 What keeps it honest
 --------------------

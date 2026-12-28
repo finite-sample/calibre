@@ -58,8 +58,9 @@ class RelaxedPAVACalibrator(BaseCalibrator):
         when that interpretation is appropriate.
 
         Negative bounds relax monotonicity and can reverse the ranking of scores.
-        Positive bounds preserve ranking but may push an unclipped fit outside the
-        probability range. Select the bound using held-out data and a proper score.
+        Positive bounds strictly order the fitted knots before clipping. Clipping
+        out-of-range fits can introduce ties. Select the bound using held-out data
+        and a proper score.
 
         The cumulative-shift construction is the total-order special case of the
         margin-separated isotonic projection described by Gunasekar, Koyejo, and

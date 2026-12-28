@@ -96,7 +96,8 @@ Every calibrator follows the scikit-learn transformer API: `.fit(scores, labels)
 Every number below comes from the
 [`benchmarks/`](https://github.com/finite-sample/calibre/tree/main/benchmarks)
 directory, whose results are
-committed — `python -m benchmarks.run` reproduces them. This is the
+committed. The nearly isotonic row predates the fix for adjacent equal targets
+and does not measure the corrected solver. This is the
 `overconfident` design (a model reporting `1.8 * z` for true log-odds `z`), thirty
 seeds, scored on a held-out 40% that nothing was tuned on. Lower Brier is better;
 ΔBrier is the improvement over leaving the model uncalibrated.
@@ -133,10 +134,9 @@ The cost is computation: isotonic fits one model, while `SplineCalibrator` and
 `NearlyIsotonicCalibrator` cross-validate multiple candidates. Runtime depends on calibration-set size, fold
 count, and hardware; the benchmark records timings for its own runs.
 
-`nonmonotone` is in the grid because monotone methods should lose there. They
-don't: `SplineCalibrator` scores 0.2156 against Platt's 0.2224,
-because the parametric methods cannot follow the dip either and give up more. And
-on `breast_cancer/logreg`, *not calibrating at all* beats isotonic by 0.0013 with a
+On `nonmonotone`, `SplineCalibrator` scores 0.2156 against Platt's 0.2224.
+Neither can follow the dip, so this comparison does not measure the cost of
+imposing monotonicity. On `breast_cancer/logreg`, *not calibrating at all* beats isotonic by 0.0013 with a
 bootstrap interval clear of zero — the model was already close to calibrated and
 the test sample is small, so pooling costs more than it buys.
 
@@ -287,13 +287,14 @@ print(f"sweep       {sweep_calibration_error(y, p):.4f}")
 # > sweep       0.0200
 ```
 
-The true error here is zero, so the plugin's 0.0163 is entirely bias. Debiasing removes
-it. The sweep estimator does not, on this sample — it targets the bin-count problem
-rather than the within-bin bias, and the two are worth reaching for separately.
+The true error is zero. On this draw the corrected estimate rounds to zero,
+but a single draw cannot measure bias. The plugin ECE above uses uniform-width
+bins and absolute errors, while the next two estimates use equal-mass bins
+and root mean squared errors.
 
-`debiased_calibration_error` subtracts the per-bin Bernoulli variance (Bröcker 2012;
-Kumar et al. 2019) — verified against Kumar's reference implementation, exact on 18 of
-24 cases. `sweep_calibration_error` chooses the bin count instead of fixing it, adding
+`debiased_calibration_error` subtracts a per-bin variance correction from the
+squared estimate (Bröcker 2012, Kumar et al. 2019). Flooring at zero and taking
+the square root can introduce bias near zero. `sweep_calibration_error` chooses the bin count instead of fixing it, adding
 bins while the calibration curve stays monotone and stopping when it doesn't (Roelofs
 et al. 2022). Both use equal-mass bins, and neither ever splits a group of tied
 predictions across a bin boundary.
@@ -587,7 +588,7 @@ values, so the loss is not asserted — it is visible.
 ![Resolution retained by each calibrator](https://finite-sample.github.io/calibre/_static/bench/resolution_loss.png)
 
 scikit-learn's isotonic strip is sparse enough to count by eye. The calibre strips
-are solid ink. Same data, same held-out Brier to the fourth decimal.
+are denser for centered isotonic and the spline.
 
 **The frontier.** The obvious objection to the barcode is that the extra values
 might be noise. If they were, the methods keeping them would sit higher on the
@@ -595,8 +596,8 @@ score axis:
 
 ![Held-out score against distinct values retained](https://finite-sample.github.io/calibre/_static/bench/resolution_frontier.png)
 
-They do not. The frontier is flat: two clusters four decades apart in resolution,
-at the same height.
+Centered isotonic and the spline retain about 31 and 32 times as many distinct
+values as isotonic (1,514 and 1,590 versus 49), with slightly lower mean Brier scores.
 
 ```python
 import matplotlib
