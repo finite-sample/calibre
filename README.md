@@ -689,9 +689,9 @@ to build it; reproduction instructions are in `ms/README.md`.
 
 ## 🔗 Adjacent Repositories
 
-- [finite-sample/streamcal](https://github.com/finite-sample/streamcal) — Always‑On Probability Calibration via Multiplicative‑Weights. Comparison to Batch Platt &amp; Isotonic
-- [finite-sample/optimal-classification-cutoffs](https://github.com/finite-sample/optimal-classification-cutoffs) — Cutoffs for max. multiclass F1-score, etc.
-- [finite-sample/rank-preserving-calibration](https://github.com/finite-sample/rank-preserving-calibration) — Rank preserving calibration of multiclass prob.
+- [finite-sample/stagecoachml](https://github.com/finite-sample/stagecoachml) — Split a scikit-learn model into a reusable upstream encoder and a fast online estimator for prediction
+- [finite-sample/rank-preserving-calibration](https://github.com/finite-sample/rank-preserving-calibration) — Adjust multiclass probabilities to match known class totals without reversing rankings within a class
+- [finite-sample/streamcal](https://github.com/finite-sample/streamcal) — Keep a deployed model's probabilities calibrated as outcomes arrive, without storing prediction history
 
 _Powered by [Adjacent](https://github.com/gojiplus/adjacent)_
 
