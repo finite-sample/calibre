@@ -3,7 +3,7 @@
 <!-- py-canon:title:end -->
 
 [![PyPI version](https://img.shields.io/pypi/v/calibre.svg)](https://pypi.org/project/calibre/)
-[![Python](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
+[![Python](https://img.shields.io/badge/python-3.14+-blue.svg)](https://www.python.org/downloads/)
 [![Downloads](https://pepy.tech/badge/calibre)](https://pepy.tech/project/calibre)
 [![CI](https://github.com/finite-sample/calibre/workflows/CI/badge.svg)](https://github.com/finite-sample/calibre/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-stable-green.svg)](https://finite-sample.github.io/calibre/)
@@ -32,7 +32,7 @@ pip install calibre           # core
 pip install 'calibre[plots]'  # adds matplotlib for calibre.plots
 ```
 
-Requires Python 3.13+, NumPy 2.4.6+, SciPy 1.15+, and scikit-learn 1.10+.
+Requires Python 3.14+, NumPy 2.4.6+, SciPy 1.15+, and scikit-learn 1.10+.
 For plotting, install `calibre[plots]`.
 
 ## How many ties does isotonic regression create?
