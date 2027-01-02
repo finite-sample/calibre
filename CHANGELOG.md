@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-02
+
+- Require Python 3.14 or later and SciPy 1.16.1 or later.
+
 ## [0.15.3] - 2026-12-19
 
 ### Changed
