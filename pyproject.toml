@@ -11,12 +11,12 @@ authors = [
 ]
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Mathematics",
@@ -26,7 +26,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=2.4.6",
-    "scipy>=1.15.0",
+    "scipy>=1.16.1",
     "scikit-learn>=1.10.0",
 ]
 version = "0.15.3"
@@ -103,7 +103,7 @@ Changelog = "https://github.com/finite-sample/calibre/blob/main/CHANGELOG.md"
 # Ruff configuration
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 external = ["DOC"]

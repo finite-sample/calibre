@@ -69,7 +69,7 @@ def _git_sha() -> str:
             cwd=root,
         ).stdout
         return f"{sha}-dirty" if dirty else sha
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except subprocess.CalledProcessError, FileNotFoundError:
         return "unknown"
 
 

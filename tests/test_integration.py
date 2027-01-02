@@ -216,7 +216,7 @@ class TestEdgeCasesAndRobustness:
                     # Additional checks for successful cases
                     assert not np.any(np.isnan(y_calib))
 
-            except (ValueError, np.linalg.LinAlgError):
+            except ValueError, np.linalg.LinAlgError:
                 if expect_success:
                     pytest.fail(f"{type(calibrator).__name__} failed on valid input")
                 # Otherwise, failure is expected for some edge cases
@@ -395,6 +395,6 @@ class TestErrorHandling:
             # If it succeeds, results should be in valid range
             assert np.all(y_calib >= 0)
             assert np.all(y_calib <= 1)
-        except (ValueError, AssertionError):
+        except ValueError, AssertionError:
             # Expected for invalid input
             pass
