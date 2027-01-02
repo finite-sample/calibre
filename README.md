@@ -32,7 +32,7 @@ pip install calibre           # core
 pip install 'calibre[plots]'  # adds matplotlib for calibre.plots
 ```
 
-Requires Python 3.14+, NumPy 2.4.6+, SciPy 1.15+, and scikit-learn 1.10+.
+Requires Python 3.14+, NumPy 2.4.6+, SciPy 1.16.1+, and scikit-learn 1.10+.
 For plotting, install `calibre[plots]`.
 
 ## How many ties does isotonic regression create?

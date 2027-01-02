@@ -4,7 +4,7 @@ Installation
 Requirements
 ------------
 
-Calibre requires Python 3.13 or later.
+Calibre requires Python 3.14 or later.
 
 Installing from PyPI
 ---------------------
@@ -16,7 +16,7 @@ Installing from PyPI
 This installs Calibre along with its runtime dependencies:
 
 - NumPy >= 2.4.6
-- SciPy >= 1.15.0
+- SciPy >= 1.16.1
 - scikit-learn >= 1.10.0
 
 That is the whole list. pandas and matplotlib were runtime dependencies before

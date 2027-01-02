@@ -81,7 +81,7 @@ uv lock --upgrade
 # Build package
 uv build
 
-# Run the release checks in a standard Python 3.12 Linux container
+# Run the release checks in a standard Python 3.14 Linux container
 make ci-docker
 
 # Install in development mode (after uv sync)
@@ -233,7 +233,7 @@ package imported them.
 - **Consistent API**: `.fit(X, y)` and `.transform(X)` following sklearn conventions
 - **Standalone diagnostic functions**: Optional plateau analysis via `calibre.diagnostics` module
 - **Input validation**: Through `check_arrays()` utility
-- **Type hints**: Throughout codebase (Python 3.12+)
+- **Type hints**: Throughout codebase (Python 3.14+)
 
 ### Diagnostic Workflow
 ```python
@@ -384,7 +384,7 @@ and those guards.
 ## Configuration
 - **pyproject.toml**: Modern Python packaging configuration
 - Tool configuration for ruff, pyright, pytest, coverage, deptry, pydoclint in pyproject.toml
-- Python 3.12+ required
+- Python 3.14+ required
 - Dev dependencies are a PEP 735 `[dependency-groups]` entry, so `pip install -e ".[dev]"`
   does NOT work. Use `uv sync --all-groups`.
 
@@ -396,7 +396,7 @@ and those guards.
 
 ## CI/CD Configuration
 - `.github/workflows/ci.yml` is a shim calling py-canon's `reusable-ci.yml`
-- Test matrix: Python 3.12, 3.13, 3.14 on Ubuntu, macOS and Windows
+- Test matrix: Python 3.14 and 3.15 on Ubuntu, macOS and Windows
 - Lint job runs ruff check + format, pydoclint, pyright, and `preen check --strict` — all blocking
 - A wheel job installs the built wheel in a clean environment and runs the tests against it
 
@@ -423,7 +423,7 @@ and those guards.
 ## Code Quality Standards (v0.4.1+)
 - **Line length**: 88 characters (ruff; E501 is enforced)
 - **Complexity**: Functions should have complexity ≤10 (measured by McCabe)
-- **Type hints**: Required throughout codebase (Python 3.12+ typing)
+- **Type hints**: Required throughout codebase (Python 3.14+ typing)
 - **Import management**: No unused imports or variables
 - **Formatting**: Automatic via `ruff format`
 - **Testing**: Comprehensive test coverage with realistic data generators

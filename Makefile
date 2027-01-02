@@ -15,7 +15,7 @@ help:
 	@echo "  granularity-run  Fit and evaluate the granularity simulation"
 	@echo "  granularity  Build its notebook, figures, and PDF note"
 	@echo "  granularity-check  Test decision identities and artifacts"
-	@echo "  ci-docker  Run the release checks in Python 3.13 on Linux"
+	@echo "  ci-docker  Run the release checks in Python 3.14 on Linux"
 
 install:
 	uv pip install .
@@ -76,8 +76,8 @@ ci-docker:
 		--env UV_CACHE_DIR=/tmp/uv-cache \
 		--env RUFF_CACHE_DIR=/tmp/ruff-cache \
 		--env COVERAGE_FILE=/tmp/.coverage \
-		ghcr.io/astral-sh/uv:0.12.5-python3.13-trixie \
-		sh -c 'uv sync --locked --all-groups && \
+		python:3.14-slim \
+		sh -c 'apt-get update -qq && apt-get install -y --no-install-recommends git nodejs npm && pip install uv && uv sync --locked --all-groups && \
 			uv run pytest tests/ -v -p no:cacheprovider && \
 			uv run ruff check . && \
 			uv run ruff format --check . && \
